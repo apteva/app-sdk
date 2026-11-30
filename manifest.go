@@ -322,6 +322,9 @@ type EventDecl struct {
 	// trailing wildcard explicit. Subscribers see the literal
 	// pattern.
 	Dynamic bool `yaml:"dynamic,omitempty" json:"dynamic,omitempty"`
+	// History declares that the app can rebuild past events of this topic
+	// from its own tables (see EventHistory). Exact topic names only.
+	History bool `yaml:"history,omitempty" json:"history,omitempty"`
 	// Payload is documentation-only: a loose map of field-name → a
 	// type label ("string", "integer", "boolean", "object", "array",
 	// or richer ASCII prose). Not validated; never enforced.
@@ -991,8 +994,11 @@ const (
 	PermChannelsSend    Permission = "platform.channels.send"
 	PermAppsCall        Permission = "platform.apps.call"
 	PermEventsSubscribe Permission = "platform.events.subscribe"
-	PermFSReadShared    Permission = "fs.read.shared"
-	PermFSWriteShared   Permission = "fs.write.shared"
+	// PermEventsHistory lets an app read past events that another app can
+	// rebuild, for sources it could subscribe to.
+	PermEventsHistory Permission = "platform.events.history"
+	PermFSReadShared  Permission = "fs.read.shared"
+	PermFSWriteShared Permission = "fs.write.shared"
 	// PermOAuthStart lets an app initiate an OAuth dance against any
 	// integration in the catalog and store the resulting connection
 	// under its own ownership (created_via=app_install). Bundled with
@@ -1105,7 +1111,7 @@ func AllPermissions() []Permission {
 		PermDBWriteApp, PermNetEgress,
 		PermConnectionsRead, PermConnectionsWrite, PermConnectionsExecute,
 		PermInstancesRead, PermInstancesWrite, PermThreadsWrite, PermFileReferences,
-		PermMCPAttach, PermChannelsSend, PermAppsCall, PermEventsSubscribe,
+		PermMCPAttach, PermChannelsSend, PermAppsCall, PermEventsSubscribe, PermEventsHistory,
 		PermFSReadShared, PermFSWriteShared,
 		PermOAuthStart, PermConnectionsManage, PermConnectionsManageOwnedCredentials,
 		PermManagedTenantsManage,
@@ -1155,6 +1161,8 @@ func PermissionDescription(permission Permission) string {
 		return "Read built-in and project-owned setup templates, including agent, app, and Home widget configuration."
 	case PermMCPAttach:
 		return "Attach this app's MCP tools, and explicitly declared app dependencies, to agents in the installation scope."
+	case PermEventsHistory:
+		return "Read past events that other apps in the project can rebuild from their own records."
 	default:
 		return string(permission)
 	}
@@ -1202,6 +1210,9 @@ func ValidateManifest(m *Manifest) error {
 		return err
 	}
 	if err := ValidateRuntimeIngress(m.Runtime.Ingress); err != nil {
+		return err
+	}
+	if err := validateEventHistoryDecls(m.Provides.Publishes); err != nil {
 		return err
 	}
 	if err := ValidateRuntimePackage(m.Runtime.Package); err != nil {
