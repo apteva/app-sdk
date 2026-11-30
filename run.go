@@ -353,6 +353,9 @@ func mountFrameworkRoutes(mux *http.ServeMux, app App, ctx *AppCtx) {
 	if source, ok := app.(FileReferenceSource); ok {
 		mux.Handle(FileReferenceReadPath, fileReferenceReadHandler(source))
 	}
+	if history, ok := app.(EventHistory); ok {
+		mux.Handle(InternalEventHistoryPath, eventHistoryHandler(history, ctx))
+	}
 
 	// Event ingestion — the platform POSTs platform events here and
 	// the framework dispatches to the app's EventHandlers.

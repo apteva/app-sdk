@@ -368,6 +368,9 @@
         "dynamic": {
           "type": "boolean"
         },
+        "history": {
+          "type": "boolean"
+        },
         "name": {
           "type": "string"
         },
@@ -1055,6 +1058,7 @@
               "platform.channels.send",
               "platform.apps.call",
               "platform.events.subscribe",
+              "platform.events.history",
               "fs.read.shared",
               "fs.write.shared",
               "platform.oauth.start",
