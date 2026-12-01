@@ -111,6 +111,18 @@ func (m *Manifest) SupportsHistory(topic string) bool {
 	return false
 }
 
+func manifestOffersHistory(m *Manifest) bool {
+	if m == nil {
+		return false
+	}
+	for _, event := range m.Provides.Publishes {
+		if event.History && !event.Dynamic {
+			return true
+		}
+	}
+	return false
+}
+
 func validateEventHistoryDecls(events []EventDecl) error {
 	for _, event := range events {
 		if event.History && (event.Dynamic || strings.HasSuffix(event.Name, "*")) {

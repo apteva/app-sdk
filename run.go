@@ -164,6 +164,15 @@ func runApp(lifetime context.Context, app App) error {
 	logger.Info("ready", "port", port)
 	workerCtx, workerCancel := context.WithCancel(lifetime)
 	defer workerCancel()
+	// The outbox worker is the SDK's own: every app with a database has one
+	// and declares nothing for it. An app with nothing queued costs a query
+	// every thirty seconds.
+	if outbox := ctx.EventOutbox(); outbox != nil {
+		if configurer, ok := app.(EventOutboxConfigurer); ok {
+			outbox.configure(configurer.EventOutboxOptions())
+		}
+		outbox.start(workerCtx)
+	}
 	var wg sync.WaitGroup
 	for _, w := range app.Workers() {
 		wg.Add(1)
@@ -319,6 +328,16 @@ func mountFrameworkRoutes(mux *http.ServeMux, app App, ctx *AppCtx) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "status": "ready", "restore": RestoreStatusApplied, "restore_id": ctx.restore.ID})
 			return
 		}
+		if outbox := ctx.EventOutbox(); outbox != nil {
+			// Only when something is waiting or was refused: an idle outbox
+			// leaves the health reply as it always was.
+			if stats, err := outbox.Stats(context.Background()); err == nil && (stats.Pending > 0 || stats.Failed > 0) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusOK)
+				_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "status": "ready", "outbox": stats})
+				return
+			}
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"ok":true,"status":"ready"}`))
 	})
@@ -355,6 +374,9 @@ func mountFrameworkRoutes(mux *http.ServeMux, app App, ctx *AppCtx) {
 	}
 	if history, ok := app.(EventHistory); ok {
 		mux.Handle(InternalEventHistoryPath, eventHistoryHandler(history, ctx))
+	} else if ctx != nil && ctx.EventOutbox() != nil && manifestOffersHistory(ctx.manifest) {
+		// No handler of its own: the app's history is what its outbox holds.
+		mux.Handle(InternalEventHistoryPath, eventHistoryHandler(outboxHistorySource{}, ctx))
 	}
 
 	// Event ingestion — the platform POSTs platform events here and
