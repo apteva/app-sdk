@@ -671,6 +671,13 @@ func (o *EventOutbox) Stats(ctx context.Context) (OutboxStats, error) {
 	if o == nil {
 		return stats, ErrOutboxUnavailable
 	}
+	// Before the worker's first pass or the first committed event the table
+	// does not exist yet; create it rather than fail.
+	if writer := o.ctx.AppDB(); writer != nil {
+		if err := o.ensureSchema(ctx, writer); err != nil {
+			return stats, err
+		}
+	}
 	db := o.ctx.AppReadDB()
 	if db == nil {
 		return stats, ErrOutboxUnavailable

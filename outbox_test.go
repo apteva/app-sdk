@@ -609,3 +609,12 @@ func TestOutboxNeedsADatabase(t *testing.T) {
 		t.Fatalf("history without a database: %v", err)
 	}
 }
+
+// Stats works before the worker's first pass and before any event exists.
+func TestOutboxStatsBeforeFirstEvent(t *testing.T) {
+	h := newOutboxHarness(t)
+	stats, err := h.outbox.Stats(context.Background())
+	if err != nil || stats.Pending != 0 || stats.Failed != 0 {
+		t.Fatalf("stats=%+v err=%v", stats, err)
+	}
+}
