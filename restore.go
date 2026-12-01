@@ -216,6 +216,9 @@ func ApplyRestore(ctx context.Context, actx *AppCtx, app App, rc RestoreContext)
 		return nil, err
 	}
 	report.ProjectRows = rows
+	if err := outboxAfterRestore(ctx, tx, rc); err != nil {
+		return nil, err
+	}
 	if restorer != nil {
 		if err := restorer.OnRestore(ctx, actx, tx, rc); err != nil {
 			return nil, fmt.Errorf("OnRestore: %w", err)
