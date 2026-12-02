@@ -421,6 +421,24 @@
       },
       "type": "object"
     },
+    "ImportDecl": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "IntegrationDep": {
       "additionalProperties": false,
       "properties": {
@@ -852,6 +870,15 @@
         "http_routes": {
           "items": {
             "$ref": "#/$defs/RouteSpec"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "imports": {
+          "items": {
+            "$ref": "#/$defs/ImportDecl"
           },
           "type": [
             "array",
