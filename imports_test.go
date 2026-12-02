@@ -41,7 +41,7 @@ func newImportFixture(t *testing.T) *importFixture {
 	}
 	f := &importFixture{t: t, db: db, members: map[string]string{}, answer: map[int]*ExecuteResult{}}
 	manifest := &Manifest{Name: "crm",
-		Requires: Requires{Integrations: []IntegrationDep{{Role: "list_source", CompatibleSlugs: []string{"mailer"}}}},
+		Requires: Requires{Permissions: []Permission{PermConnectionsExecute}, Integrations: []IntegrationDep{{Role: "list_source", CompatibleSlugs: []string{"mailer"}}}},
 		Provides: Provides{Imports: []ImportDecl{{Source: "mailer", Role: "list_source", Label: "Import contacts from Mailer"}}},
 	}
 	if err := validateImportDecls(manifest); err != nil {
@@ -358,7 +358,7 @@ func TestImportToolsAndRoutes(t *testing.T) {
 func TestImportDeclarationsAreValidated(t *testing.T) {
 	base := func() *Manifest {
 		return &Manifest{Name: "notes",
-			Requires: Requires{Integrations: []IntegrationDep{{Role: "notion_source", CompatibleSlugs: []string{"notion"}}}},
+			Requires: Requires{Permissions: []Permission{PermConnectionsExecute}, Integrations: []IntegrationDep{{Role: "notion_source", CompatibleSlugs: []string{"notion"}}}},
 			Provides: Provides{Imports: []ImportDecl{{Source: "notion", Role: "notion_source", Label: "Import pages from Notion"}}},
 		}
 	}
@@ -372,6 +372,7 @@ func TestImportDeclarationsAreValidated(t *testing.T) {
 		"role is an app binding": func(m *Manifest) { m.Requires.Integrations[0].Kind = "app" },
 		"declared twice":         func(m *Manifest) { m.Provides.Imports = append(m.Provides.Imports, m.Provides.Imports[0]) },
 		"bad slug":               func(m *Manifest) { m.Provides.Imports[0].Source = "Notion!" },
+		"no permission to call":  func(m *Manifest) { m.Requires.Permissions = nil },
 	} {
 		m := base()
 		breakIt(m)

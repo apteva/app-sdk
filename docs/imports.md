@@ -10,6 +10,7 @@ function per service; the SDK supplies everything around it.
 
 ```yaml
 requires:
+  permissions: [platform.connections.execute]   # the import calls the connection
   integrations:
     - role: notion_source
       compatible_slugs: [notion]

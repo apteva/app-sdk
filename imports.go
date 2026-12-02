@@ -35,6 +35,7 @@ import (
 // An app wires it in three places:
 //
 //	// manifest: declare the connection and what can be imported from it
+//	requires.permissions:  [platform.connections.execute]
 //	requires.integrations: [{role: notion_source, compatible_slugs: [notion]}]
 //	provides.imports:      [{source: notion, role: notion_source, label: ...}]
 //
@@ -61,6 +62,18 @@ type ImportDecl struct {
 }
 
 func validateImportDecls(m *Manifest) error {
+	if len(m.Provides.Imports) > 0 {
+		// An import reads its service through the bound connection, and the
+		// platform refuses that call without this permission. Say so when
+		// the manifest is read, not when the first import fails.
+		allowed := false
+		for _, permission := range m.Requires.Permissions {
+			allowed = allowed || permission == PermConnectionsExecute
+		}
+		if !allowed {
+			return fmt.Errorf("provides.imports: requires.permissions must include %s", PermConnectionsExecute)
+		}
+	}
 	seen := map[string]bool{}
 	for _, decl := range m.Provides.Imports {
 		if !importIdentifier(decl.Source) {
