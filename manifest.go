@@ -266,6 +266,9 @@ type RequiredAppRef struct {
 type Provides struct {
 	// Exports advertises read-only app-owned data for generic consumers.
 	Exports         []AppExport      `yaml:"exports,omitempty" json:"exports,omitempty"`
+	// Imports lists the connected services this app can pull existing data
+	// in from. See Imports in imports.go.
+	Imports []ImportDecl `yaml:"imports,omitempty" json:"imports,omitempty"`
 	HTTPRoutes      []RouteSpec      `yaml:"http_routes" json:"http_routes"`
 	MCPTools        []MCPToolSpec    `yaml:"mcp_tools" json:"mcp_tools"`
 	PromptFragments []PromptFragment `yaml:"prompt_fragments" json:"prompt_fragments"`
@@ -1222,6 +1225,9 @@ func ValidateManifest(m *Manifest) error {
 		return err
 	}
 	if err := validateEventHistoryDecls(m.Provides.Publishes); err != nil {
+		return err
+	}
+	if err := validateImportDecls(m); err != nil {
 		return err
 	}
 	if err := ValidateRuntimePackage(m.Runtime.Package); err != nil {
