@@ -265,10 +265,10 @@ type RequiredAppRef struct {
 // platform — none, one, or many.
 type Provides struct {
 	// Exports advertises read-only app-owned data for generic consumers.
-	Exports         []AppExport      `yaml:"exports,omitempty" json:"exports,omitempty"`
+	Exports []AppExport `yaml:"exports,omitempty" json:"exports,omitempty"`
 	// Imports lists the connected services this app can pull existing data
 	// in from. See Imports in imports.go.
-	Imports []ImportDecl `yaml:"imports,omitempty" json:"imports,omitempty"`
+	Imports         []ImportDecl     `yaml:"imports,omitempty" json:"imports,omitempty"`
 	HTTPRoutes      []RouteSpec      `yaml:"http_routes" json:"http_routes"`
 	MCPTools        []MCPToolSpec    `yaml:"mcp_tools" json:"mcp_tools"`
 	PromptFragments []PromptFragment `yaml:"prompt_fragments" json:"prompt_fragments"`
