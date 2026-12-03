@@ -1963,6 +1963,9 @@
         "icon": {
           "type": "string"
         },
+        "install_scoped": {
+          "type": "boolean"
+        },
         "label": {
           "type": "string"
         },

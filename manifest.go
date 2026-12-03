@@ -654,6 +654,13 @@ type UIPanel struct {
 	Icon      string  `yaml:"icon" json:"icon"`
 	Entry     string  `yaml:"entry" json:"entry"`                             // sidecar path used as iframe fallback
 	Suggested bool    `yaml:"suggested,omitempty" json:"suggested,omitempty"` // selected by default until the user customizes this slot
+	// InstallScoped declares that the panel makes every request through the
+	// apiBase the dashboard gives it, instead of a path built from the
+	// app's name. A name resolves to an app's default installation, so a
+	// panel that builds its own paths can only ever show that one. A panel
+	// that uses apiBase can be opened on any installation, a private one
+	// included; the dashboard offers that only to panels that declare this.
+	InstallScoped bool `yaml:"install_scoped,omitempty" json:"install_scoped,omitempty"`
 }
 
 // UIApp declares a standalone, own-origin UI served at a Traefik
