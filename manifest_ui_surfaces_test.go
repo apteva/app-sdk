@@ -165,6 +165,10 @@ func TestManifestRejectsInvalidUIComponentPlacement(t *testing.T) {
 		"unsupported size":             "slots: [dashboard.home]\n      supported_sizes: [tiny]",
 		"default outside supported":    "slots: [dashboard.home]\n      supported_sizes: [half]\n      default_size: full",
 		"unsupported default size":     "slots: [dashboard.home]\n      default_size: third",
+		"unsupported height":           "slots: [dashboard.home]\n      supported_rows: [1, 4]",
+		"duplicate height":             "slots: [dashboard.home]\n      supported_rows: [2, 2]",
+		"default height outside":       "slots: [dashboard.home]\n      supported_rows: [1]\n      default_rows: 2",
+		"unsupported default height":   "slots: [dashboard.home]\n      default_rows: 5",
 		"unsupported dashboard scope":  "slots: [dashboard.home]\n      dashboard_scopes: [workspace]",
 		"dashboard scope outside home": "slots: [dashboard.build]\n      dashboard_scopes: [global]",
 	} {
@@ -261,5 +265,35 @@ provides:
 	component := manifest.Provides.UIComponents[0]
 	if len(component.SupportedSizes) != 4 || component.DefaultSize != "quarter" {
 		t.Fatalf("component=%+v", component)
+	}
+}
+
+func TestManifestAcceptsWidgetRows(t *testing.T) {
+	manifest, err := ParseManifest([]byte(`
+schema: apteva-app/v1
+name: widget-test
+version: 1.0.0
+provides:
+  ui_components:
+    - name: revenue
+      entry: /ui/Revenue.mjs
+      slots: [dashboard.home]
+      supported_sizes: [quarter, half]
+      default_size: quarter
+      supported_rows: [1, 2]
+      default_rows: 1
+    - name: plain
+      entry: /ui/Plain.mjs
+      slots: [dashboard.home]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	revenue, plain := manifest.Provides.UIComponents[0], manifest.Provides.UIComponents[1]
+	if len(revenue.SupportedRows) != 2 || revenue.DefaultRows != 1 {
+		t.Fatalf("revenue=%+v", revenue)
+	}
+	if len(plain.SupportedRows) != 0 || plain.DefaultRows != 0 {
+		t.Fatalf("plain=%+v", plain)
 	}
 }

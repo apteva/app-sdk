@@ -265,10 +265,10 @@ type RequiredAppRef struct {
 // platform — none, one, or many.
 type Provides struct {
 	// Exports advertises read-only app-owned data for generic consumers.
-	Exports         []AppExport      `yaml:"exports,omitempty" json:"exports,omitempty"`
+	Exports []AppExport `yaml:"exports,omitempty" json:"exports,omitempty"`
 	// Imports lists the connected services this app can pull existing data
 	// in from. See Imports in imports.go.
-	Imports []ImportDecl `yaml:"imports,omitempty" json:"imports,omitempty"`
+	Imports         []ImportDecl     `yaml:"imports,omitempty" json:"imports,omitempty"`
 	HTTPRoutes      []RouteSpec      `yaml:"http_routes" json:"http_routes"`
 	MCPTools        []MCPToolSpec    `yaml:"mcp_tools" json:"mcp_tools"`
 	PromptFragments []PromptFragment `yaml:"prompt_fragments" json:"prompt_fragments"`
@@ -466,6 +466,16 @@ type UIComponent struct {
 	// content using the injected widgetSize prop.
 	SupportedSizes []string `yaml:"supported_sizes,omitempty" json:"supported_sizes,omitempty"`
 	DefaultSize    string   `yaml:"default_size,omitempty" json:"default_size,omitempty"`
+	// SupportedRows declares the heights a dashboard widget is designed
+	// for, in canvas rows: 1 (short), 2 (medium) and 3 (tall). Empty allows
+	// every height. A widget placed at a fixed height scrolls inside it; the
+	// height is passed as the widgetRows prop, and is absent while the
+	// widget fits its content.
+	SupportedRows []int `yaml:"supported_rows,omitempty" json:"supported_rows,omitempty"`
+	// DefaultRows is the height a new instance starts at. Zero (omitted)
+	// means the widget fits its content, which is how widgets behaved
+	// before heights existed.
+	DefaultRows int `yaml:"default_rows,omitempty" json:"default_rows,omitempty"`
 	// DefaultWidth is the legacy portable grid hint. New apps should use
 	// SupportedSizes and DefaultSize. It remains readable so existing app
 	// manifests and saved layouts keep rendering without a migration.
@@ -1451,6 +1461,24 @@ func validateUIComponents(components []UIComponent) error {
 				return fmt.Errorf("%s.default_size %q is not in supported_sizes", prefix, component.DefaultSize)
 			}
 		}
+		rowsSeen := map[int]bool{}
+		for _, rows := range component.SupportedRows {
+			if !validWidgetRows(rows) {
+				return fmt.Errorf("%s.supported_rows contains unsupported height %d (use 1, 2 or 3)", prefix, rows)
+			}
+			if rowsSeen[rows] {
+				return fmt.Errorf("%s.supported_rows contains duplicate height %d", prefix, rows)
+			}
+			rowsSeen[rows] = true
+		}
+		if component.DefaultRows != 0 {
+			if !validWidgetRows(component.DefaultRows) {
+				return fmt.Errorf("%s.default_rows %d unsupported (use 1, 2 or 3)", prefix, component.DefaultRows)
+			}
+			if len(rowsSeen) > 0 && !rowsSeen[component.DefaultRows] {
+				return fmt.Errorf("%s.default_rows %d is not in supported_rows", prefix, component.DefaultRows)
+			}
+		}
 		for _, topic := range component.RefreshTopics {
 			if strings.TrimSpace(topic) == "" {
 				return fmt.Errorf("%s.refresh_topics contains an empty topic", prefix)
@@ -1702,6 +1730,11 @@ func knownPermission(p Permission) bool {
 		}
 	}
 	return false
+}
+
+// validWidgetRows reports whether rows is a dashboard widget height.
+func validWidgetRows(rows int) bool {
+	return rows >= 1 && rows <= 3
 }
 
 // validWidgetSize reports whether size is one of the portable dashboard
