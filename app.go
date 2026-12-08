@@ -92,6 +92,24 @@ const (
 	ToolExposureAppOnly ToolExposure = "app_only"
 )
 
+// ToolLoad says when an agent's model is given a tool's schema. Apteva Core
+// defers most app tools until the agent searches for them; a tool an agent
+// needs on nearly every turn can ask to be kept loaded instead.
+type ToolLoad string
+
+const (
+	// ToolLoadAlways keeps the tool's schema in every request of every agent
+	// attached to the app. It costs that schema's tokens on each request, so
+	// a manifest may declare at most MaxAlwaysLoadedTools of them.
+	ToolLoadAlways ToolLoad = "always"
+	// ToolLoadDeferred keeps the tool out of requests until the agent
+	// searches for it, also where Core would otherwise load everything.
+	ToolLoadDeferred ToolLoad = "deferred"
+)
+
+// MaxAlwaysLoadedTools bounds the tools one app may keep loaded.
+const MaxAlwaysLoadedTools = 3
+
 // ToolHandler is the per-call handler. ctx is the app context (DB,
 // platform client, logger). The map is the raw arguments; return the
 // MCP result as a JSON-encodable value.

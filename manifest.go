@@ -596,6 +596,9 @@ type MCPToolSpec struct {
 	// using the resource type's Matcher. Empty = handler-side
 	// enforcement (gate skipped, app filters returns itself).
 	ResourceFrom string `yaml:"resource_from,omitempty" json:"resource_from,omitempty"`
+	// Load says when agents get this tool's schema: "always" or "deferred".
+	// Empty leaves the choice to the platform. See ToolLoad.
+	Load ToolLoad `yaml:"load,omitempty" json:"load,omitempty"`
 	// ReadOnly declares that the tool never changes state, whatever its
 	// arguments. The SDK lists it with the standard MCP readOnlyHint, and the
 	// platform may then run it in several projects with one call.
@@ -608,6 +611,23 @@ type MCPToolSpec struct {
 	// not supply that key itself. It supports protocol extensions such as
 	// io.apteva/wakeOnResult without hard-coding them into the SDK.
 	Meta map[string]any `yaml:"meta,omitempty" json:"meta,omitempty"`
+}
+
+// ToolLoadModes returns the load mode of each tool that declares one, keyed
+// by the tool's name as the app's MCP endpoint lists it. It is nil when no
+// tool declares a mode.
+func (p Provides) ToolLoadModes() map[string]ToolLoad {
+	var out map[string]ToolLoad
+	for _, t := range p.MCPTools {
+		if t.Load == "" || t.Exposure == ToolExposureAppOnly {
+			continue
+		}
+		if out == nil {
+			out = map[string]ToolLoad{}
+		}
+		out[t.Name] = t.Load
+	}
+	return out
 }
 
 // AsyncResultSpec describes platform-managed notification behavior for
@@ -1658,6 +1678,7 @@ func validateProvidedPermissions(p *Provides) error {
 		}
 		permissions[perm.Name] = perm
 	}
+	alwaysLoaded := 0
 	for i := range p.MCPTools {
 		t := &p.MCPTools[i]
 		if err := ValidateAsyncResultSpec(t.AsyncResult); err != nil {
@@ -1670,6 +1691,19 @@ func validateProvidedPermissions(p *Provides) error {
 		case "", ToolExposurePublic, ToolExposureAppOnly:
 		default:
 			return fmt.Errorf("provides.mcp_tools[%q].exposure %q unsupported (public|app_only)", t.Name, t.Exposure)
+		}
+		switch t.Load {
+		case "", ToolLoadDeferred:
+		case ToolLoadAlways:
+			if t.Exposure == ToolExposureAppOnly {
+				return fmt.Errorf("provides.mcp_tools[%q]: an app_only tool is never shown to agents, so it cannot declare load: always", t.Name)
+			}
+			alwaysLoaded++
+			if alwaysLoaded > MaxAlwaysLoadedTools {
+				return fmt.Errorf("provides.mcp_tools: at most %d tools may declare load: always, since each adds its schema to every agent request", MaxAlwaysLoadedTools)
+			}
+		default:
+			return fmt.Errorf("provides.mcp_tools[%q].load %q unsupported (always|deferred)", t.Name, t.Load)
 		}
 		if t.Requires == "" {
 			continue
