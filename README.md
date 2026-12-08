@@ -151,6 +151,23 @@ with one call (`project_id: "*"`), getting one entry per project. Mark a tool
 only if no combination of its arguments writes anything; `read_only` cannot be
 combined with `async_result`.
 
+To keep a tool loaded in every attached agent, set `load: always` on it:
+
+```yaml
+provides:
+  mcp_tools:
+    - name: send
+      description: Send a message into a conversation.
+      load: always
+```
+
+Agents normally get an app tool's schema only after searching for it. Use
+`always` for a tool an agent calls on nearly every turn; its schema is then sent
+with every request, so at most three tools per app may declare it, and an
+`app_only` tool cannot. `load: deferred` keeps a tool out until it is searched
+for. Servers built on an SDK older than the release that adds `load` reject a
+manifest that uses it.
+
 See [CONTRIBUTIONS.md](CONTRIBUTIONS.md) for generic discovery, shared data
 contracts, and resource cards in existing `chat.message_attachment` components.
 The SDK contract is available; discovery/proxy endpoints require server support.
