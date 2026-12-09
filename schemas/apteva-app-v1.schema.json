@@ -1812,6 +1812,9 @@
             "null"
           ]
         },
+        "default_rows": {
+          "type": "integer"
+        },
         "default_size": {
           "type": "string"
         },
@@ -1928,6 +1931,15 @@
         },
         "suggested": {
           "type": "boolean"
+        },
+        "supported_rows": {
+          "items": {
+            "type": "integer"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "supported_sizes": {
           "items": {
