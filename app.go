@@ -2113,6 +2113,22 @@ type PlatformInstance struct {
 	// by single-agent fetches for runtime-local agents, whose runtime
 	// membership is itself the attachment boundary.
 	AttachedToCaller bool `json:"attached_to_caller,omitempty"`
+	// Labels are the agent's free-form key/value tags. The platform gives
+	// them no meaning; apps use them to recognise agents that belong
+	// together. Older servers leave this empty.
+	Labels map[string]string `json:"labels,omitempty"`
+	// Origin says how the agent was created. Nil on older servers and for
+	// agents created before the server recorded it.
+	Origin *AgentOrigin `json:"origin,omitempty"`
+	// Paused reports that the agent is set to stay paused until resumed.
+	Paused bool `json:"paused,omitempty"`
+}
+
+// AgentOrigin says how an agent came to exist. Via is "user", "helper" or
+// "agent"; AgentID is the creating agent for the last two.
+type AgentOrigin struct {
+	Via     string `json:"via"`
+	AgentID int64  `json:"agent_id,omitempty"`
 }
 
 // ThreadRef is the stable, generic address of a thread inside an agent.
