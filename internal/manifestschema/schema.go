@@ -79,5 +79,15 @@ func Generate() object {
 		permissions = append(permissions, string(p))
 	}
 	properties("Requires")["permissions"] = object{"type": []string{"array", "null"}, "items": object{"enum": permissions}}
+	properties("Provides")["activity_view"] = object{"enum": []string{"", "activity", "pipeline", "conversation", "progress", "files", "tasks", "publication"}}
+	defs["ActivityMapping"].(object)["required"] = []string{"contract", "version"}
+	properties("ActivityMapping")["version"] = object{"const": 1}
+	defs["ActivitySnapshotMapping"].(object)["required"] = []string{"revision"}
+	for _, field := range []string{"completed", "total"} {
+		properties("ActivitySnapshotMapping")[field] = object{"oneOf": []object{
+			{"type": "integer", "minimum": 0, "maximum": 1000000000},
+			{"type": "string", "minLength": 1, "maxLength": 256},
+		}}
+	}
 	return object{"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://apteva.com/schemas/apteva-app-v1.schema.json", "title": "Apteva app manifest v1", "description": "Generated structural schema. Declared object fields match the SDK; free-form maps remain open. Run apteva-app-contract validate for authoritative semantic validation and defaults.", "$ref": "#/$defs/Manifest", "$defs": defs}
 }

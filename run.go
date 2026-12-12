@@ -896,6 +896,7 @@ func (h *mcpHandler) buildCaller(r *http.Request) *Caller {
 	}
 	return &Caller{
 		AgentID:          id,
+		ActivityTraceID:  r.Header.Get(HeaderActivityTrace),
 		ThreadID:         strings.TrimSpace(r.Header.Get("X-Apteva-Caller-Thread")),
 		ThreadRole:       strings.TrimSpace(r.Header.Get("X-Apteva-Caller-Thread-Role")),
 		ToolCallID:       strings.TrimSpace(r.Header.Get("X-Apteva-Tool-Call-ID")),

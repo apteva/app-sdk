@@ -1,5 +1,113 @@
 {
   "$defs": {
+    "ActivityMapping": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "action_field": {
+          "type": "string"
+        },
+        "actions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "contract": {
+          "type": "string"
+        },
+        "fields": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "snapshot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivitySnapshotMapping"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "const": 1
+        },
+        "when": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "contract",
+        "version"
+      ],
+      "type": "object"
+    },
+    "ActivitySnapshotMapping": {
+      "additionalProperties": false,
+      "properties": {
+        "clear": {
+          "type": "string"
+        },
+        "completed": {
+          "oneOf": [
+            {
+              "maximum": 1000000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          ]
+        },
+        "items": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "total": {
+          "oneOf": [
+            {
+              "maximum": 1000000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "required": [
+        "revision"
+      ],
+      "type": "object"
+    },
     "AgentSetup": {
       "additionalProperties": false,
       "properties": {
@@ -362,6 +470,16 @@
     "EventDecl": {
       "additionalProperties": false,
       "properties": {
+        "activity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityMapping"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "description": {
           "type": "string"
         },
@@ -852,6 +970,18 @@
     "Provides": {
       "additionalProperties": false,
       "properties": {
+        "activity_view": {
+          "enum": [
+            "",
+            "activity",
+            "pipeline",
+            "conversation",
+            "progress",
+            "files",
+            "tasks",
+            "publication"
+          ]
+        },
         "channels": {
           "items": {
             "$ref": "#/$defs/ChannelSpec"

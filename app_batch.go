@@ -60,6 +60,9 @@ type InternalAppBatchResponse struct {
 const HeaderAppCallDeadline = "X-Apteva-App-Deadline-Ms"
 
 func setAppCallDeadline(req *http.Request) {
+	if trace := ActivityTrace(req.Context()); trace != "" {
+		req.Header.Set(HeaderActivityTrace, trace)
+	}
 	if deadline, ok := req.Context().Deadline(); ok {
 		req.Header.Set(HeaderAppCallDeadline, strconv.FormatInt(deadline.UnixMilli(), 10))
 	}
