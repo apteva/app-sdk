@@ -264,6 +264,8 @@ type RequiredAppRef struct {
 // Provides describes the surfaces this app contributes back to the
 // platform — none, one, or many.
 type Provides struct {
+	// ActivityView selects how consumers display this installation’s project activity.
+	ActivityView string `yaml:"activity_view,omitempty" json:"activity_view,omitempty"`
 	// Exports advertises read-only app-owned data for generic consumers.
 	Exports []AppExport `yaml:"exports,omitempty" json:"exports,omitempty"`
 	// Imports lists the connected services this app can pull existing data
@@ -309,6 +311,7 @@ type Provides struct {
 // cares about the topic string). The dashboard uses these for the
 // subscription form's event picker and for tooltip descriptions.
 type EventDecl struct {
+	Activity     *ActivityMapping  `yaml:"activity,omitempty" json:"activity,omitempty"`
 	Notification *NotificationSpec `yaml:"notification,omitempty" json:"notification,omitempty"`
 	// Name is the topic string, dot-separated by convention
 	// ("media.indexed", "account.created"). Must match exactly what
@@ -1398,6 +1401,12 @@ func ValidateManifest(m *Manifest) error {
 	}
 	if err := validateUISurfaces(m.Provides.UISurfaces); err != nil {
 		return err
+	}
+	if err := validateActivityMappings(m.Name, m.Provides); err != nil {
+		return err
+	}
+	if !ValidActivityView(m.Provides.ActivityView) {
+		return fmt.Errorf("provides.activity_view: unsupported view %q", m.Provides.ActivityView)
 	}
 	if err := validateUIComponents(m.Provides.UIComponents); err != nil {
 		return err

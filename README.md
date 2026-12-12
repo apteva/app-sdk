@@ -16,6 +16,9 @@ Apteva apps can also be packaged as additive Agent Plugins 1.0.0 packages.
 See [AGENT_PLUGINS.md](AGENT_PLUGINS.md); existing `apteva.yaml` packages and
 install URLs remain fully supported.
 
+For typed activity and current snapshots derived from AppBus events, see
+[project activity](ACTIVITY.md).
+
 ## Minimal app
 
 ```go

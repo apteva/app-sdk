@@ -17,6 +17,8 @@ import (
 // forward the X-Apteva-Caller-Agent header). Apps that want to fail
 // closed on missing caller info should check for nil explicitly.
 type Caller struct {
+	// ActivityTraceID is for correlation only. Never use it for authorization or idempotency.
+	ActivityTraceID string
 	// AgentID is the calling agent's id. Zero when no caller info was
 	// supplied.
 	AgentID int64

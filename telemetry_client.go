@@ -17,6 +17,7 @@ import (
 )
 
 type TelemetryQuery struct {
+	Activity     bool      `json:"activity,omitempty"` // project activity instead of Core telemetry
 	ProjectID    string    `json:"project_id,omitempty"`
 	AgentID      int64     `json:"agent_id,omitempty"`
 	RuntimeID    string    `json:"runtime_id,omitempty"`
@@ -178,6 +179,9 @@ func (c *telemetryClient) path(suffix string) string {
 }
 func telemetryQueryValues(q TelemetryQuery) url.Values {
 	v := url.Values{}
+	if q.Activity {
+		v.Set("activity", "true")
+	}
 	for k, s := range map[string]string{"project_id": q.ProjectID, "runtime_id": q.RuntimeID, "thread_id": q.ThreadID, "thread_prefix": q.ThreadPrefix, "events": strings.Join(q.Events, ","), "cursor": q.Cursor, "projection": q.Projection} {
 		if s != "" {
 			v.Set(k, s)
@@ -521,6 +525,7 @@ func (p *projectScopedClient) ListObservedAgents(ctx context.Context, project st
 // TelemetryMetadata is the content-free projection. Metadata also understands
 // legacy tool-name aliases so consumers do not need payload-shape fallbacks.
 type TelemetryMetadata struct {
+	InstallID         int64   `json:"install_id,omitempty"`
 	ToolName          string  `json:"tool_name,omitempty"`
 	Status            string  `json:"status,omitempty"`
 	DurationMS        float64 `json:"duration_ms,omitempty"`
