@@ -275,6 +275,11 @@ func outboxHash(topic, payload string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// To correlate a durable event with an MCP invocation, capture ActivityTrace(ctx)
+// at the original call, include the nonempty value in the stored event data,
+// and map it with activity.fields.trace_id in the manifest. The delivery
+// worker's own context is unrelated to the invocation.
+//
 // Add stores an event in the app's transaction. The event is delivered only
 // if tx commits, and not at all if it rolls back. Add never opens a
 // transaction of its own.
