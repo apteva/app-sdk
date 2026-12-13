@@ -695,6 +695,16 @@ func (h *mcpHandler) callToolResult(ctx context.Context, caller *Caller, boundAp
 	if pid, ok := args["_project_id"].(string); ok && pid != "" {
 		handlerCtx = h.ctx.WithProject(pid)
 	}
+	// Emit may run after the MCP request has returned. Bind only the opaque
+	// trace to this invocation, never mutate the shared emitter or retain ctx.
+	if trace := ActivityTrace(callCtx); trace != "" && handlerCtx != nil {
+		if emitter, ok := handlerCtx.emitter.(*httpEmitter); ok && emitter != nil {
+			scoped, traced := *handlerCtx, *emitter
+			traced.activityTrace = trace
+			scoped.emitter = &traced
+			handlerCtx = &scoped
+		}
+	}
 	var (
 		res any
 		err error

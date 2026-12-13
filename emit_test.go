@@ -11,6 +11,7 @@ package sdk
 //     caller
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -145,4 +146,36 @@ func waitFor(cond func() bool, deadline time.Duration) bool {
 		time.Sleep(5 * time.Millisecond)
 	}
 	return false
+}
+
+func TestMCPEmitTraceIsLocalToInvocation(t *testing.T) {
+	seen := make(chan string, 3)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen <- r.Header.Get(HeaderActivityTrace)
+	}))
+	defer server.Close()
+	base := &AppCtx{manifest: &Manifest{}, emitter: newHTTPEmitter(server.URL, "test", nil)}
+	h := &mcpHandler{ctx: base, toolIndex: map[string]int{"go": 0}, tools: []Tool{{Name: "go", Handler: func(app *AppCtx, args map[string]any) (any, error) {
+		app.EmitWithProject("job.created", "p", nil)
+		return "ok", nil
+	}}}}
+	for _, trace := range []string{"invocation-A", "invocation-B", ""} {
+		if _, err := h.callTool(t.Context(), &Caller{ActivityTraceID: trace}, false, "go", map[string]any{}); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case got := <-seen:
+			if got != trace {
+				t.Fatalf("trace %q want %q", got, trace)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("missing event")
+		}
+	}
+	if err := base.EmitWithProjectAck(WithActivityTrace(context.Background(), "explicit"), "job.created", "p", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-seen; got != "explicit" {
+		t.Fatalf("ack trace %q", got)
+	}
 }

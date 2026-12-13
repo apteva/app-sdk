@@ -27,10 +27,11 @@ import (
 const emitTimeout = 100 * time.Millisecond
 
 type httpEmitter struct {
-	gatewayURL string
-	token      string
-	logger     Logger
-	client     *http.Client
+	activityTrace string
+	gatewayURL    string
+	token         string
+	logger        Logger
+	client        *http.Client
 }
 
 func newHTTPEmitter(gatewayURL, token string, logger Logger) *httpEmitter {
@@ -86,6 +87,9 @@ func (e *httpEmitter) send(topic, projectID string, data any) {
 		return
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if e.activityTrace != "" {
+		req.Header.Set(HeaderActivityTrace, e.activityTrace)
+	}
 	req.Header.Set("Authorization", "Bearer "+e.token)
 	resp, err := e.client.Do(req)
 	if err != nil {
@@ -116,6 +120,11 @@ func (e *httpEmitter) EmitWithProjectAck(ctx context.Context, topic, projectID s
 	}
 	req.Header.Set("Authorization", "Bearer "+e.token)
 	req.Header.Set("Content-Type", "application/json")
+	if trace := ActivityTrace(ctx); trace != "" {
+		req.Header.Set(HeaderActivityTrace, trace)
+	} else if e.activityTrace != "" {
+		req.Header.Set(HeaderActivityTrace, e.activityTrace)
+	}
 	client := &http.Client{Timeout: 5 * time.Second, Transport: gatewayTransport()}
 	resp, err := client.Do(req)
 	if err != nil {
