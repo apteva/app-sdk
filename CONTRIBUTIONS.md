@@ -79,6 +79,9 @@ not emit an additional notification solely for exports.
 }
 ```
 
+For an [automation overview](docs/automation.md), a `SummaryExport` can also
+include an `automation` object with an enabled count and ordered rows.
+
 `EntitiesExport` contains resource identities and relationships:
 
 ```json

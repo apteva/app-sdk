@@ -79,7 +79,7 @@ func Generate() object {
 		permissions = append(permissions, string(p))
 	}
 	properties("Requires")["permissions"] = object{"type": []string{"array", "null"}, "items": object{"enum": permissions}}
-	properties("Provides")["activity_view"] = object{"enum": []string{"", "activity", "pipeline", "conversation", "progress", "files", "tasks", "publication"}}
+	properties("Provides")["activity_view"] = object{"enum": []string{"", "activity", "pipeline", "conversation", "progress", "files", "tasks", "publication", sdk.ActivityViewAutomation}}
 	defs["ActivityMapping"].(object)["required"] = []string{"contract", "version"}
 	properties("ActivityMapping")["version"] = object{"const": 1}
 	defs["ActivitySnapshotMapping"].(object)["required"] = []string{"revision"}

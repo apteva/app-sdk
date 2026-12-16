@@ -26,6 +26,7 @@
         }
       ]
     },
+    "automation": { "$ref": "#/$defs/automation" },
     "sections": {
       "type": "array",
       "maxItems": 200,
@@ -35,6 +36,61 @@
     }
   },
   "$defs": {
+    "activityId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9_.:-]{0,127}$"
+    },
+    "activityKind": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+    },
+    "automation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "rows"],
+      "properties": {
+        "enabled": { "type": "integer", "minimum": 0, "maximum": 1000000000 },
+        "rows": {
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/automationRow" }
+        }
+      }
+    },
+    "automationRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "trigger", "steps"],
+      "properties": {
+        "id": { "$ref": "#/$defs/activityId" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f]).*\\S" },
+        "trigger": { "$ref": "#/$defs/activityKind" },
+        "steps": {
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/automationStep" }
+        },
+        "running": { "type": "boolean" },
+        "run_id": { "$ref": "#/$defs/activityId" },
+        "current_step": { "$ref": "#/$defs/activityId" }
+      },
+      "if": { "required": ["running"], "properties": { "running": { "const": true } } },
+      "then": { "required": ["run_id"] },
+      "else": { "not": { "anyOf": [{ "required": ["run_id"] }, { "required": ["current_step"] }] } }
+    },
+    "automationStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/activityId" },
+        "kind": { "$ref": "#/$defs/activityKind" },
+        "app": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "connection_id": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+      },
+      "anyOf": [{ "required": ["app"] }, { "required": ["connection_id"] }, { "required": ["kind"] }],
+      "not": { "required": ["app", "connection_id"] }
+    },
     "metric": {
       "type": "object",
       "additionalProperties": false,

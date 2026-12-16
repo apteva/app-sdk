@@ -29,7 +29,8 @@ type ExportMetadata struct {
 
 type SummaryExport struct {
 	ExportMetadata
-	Sections []ExportSection `json:"sections"`
+	Sections   []ExportSection     `json:"sections"`
+	Automation *AutomationOverview `json:"automation,omitempty"`
 }
 
 type ExportSection struct {
@@ -137,6 +138,11 @@ func validateExportMetadata(meta ExportMetadata, contract string) error {
 func (s SummaryExport) Validate() error {
 	if err := validateExportMetadata(s.ExportMetadata, SummaryExportContract); err != nil {
 		return err
+	}
+	if s.Automation != nil {
+		if err := s.Automation.Validate(); err != nil {
+			return err
+		}
 	}
 	if s.Sections == nil || len(s.Sections) > AppExportMaxItems {
 		return errors.New("sections must be an array with at most 200 entries")

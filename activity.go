@@ -178,7 +178,7 @@ func ActivityTrace(ctx context.Context) string {
 
 func ValidActivityView(view string) bool {
 	switch view {
-	case "", "activity", "pipeline", "conversation", "progress", "files", "tasks", "publication":
+	case "", "activity", "pipeline", "conversation", "progress", "files", "tasks", "publication", ActivityViewAutomation:
 		return true
 	}
 	return false
