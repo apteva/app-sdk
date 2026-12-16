@@ -979,7 +979,8 @@
             "progress",
             "files",
             "tasks",
-            "publication"
+            "publication",
+            "automation"
           ]
         },
         "channels": {

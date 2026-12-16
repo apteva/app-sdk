@@ -44,7 +44,7 @@ acknowledges the business event even if its activity projection is invalid.
 | `when` | Optional equality conditions. All must match. Use quoted string values for numbers and booleans. Missing fields fail closed. |
 | `fields` | Keys name allowed contract outputs. Values are paths inside the AppBus data object. Use plain names or nested names such as `executor.agent_id`. No scripting, templates, array indexing or arbitrary object copying. |
 | `snapshot` | Optional resulting public card state. Requires an explicit `provides.activity_view`. |
-| `activity_view` | One presentation per installation. Choose `activity`, `pipeline`, `conversation`, `progress`, `tasks`, `files` or `publication`. |
+| `activity_view` | One presentation per installation. Choose `activity`, `pipeline`, `conversation`, `progress`, `tasks`, `files`, `publication` or [`automation`](docs/automation.md). |
 
 ### Contract reference
 
