@@ -5,6 +5,11 @@ import (
 	"slices"
 )
 
+// Owner is the project owner as a recipient of requests. An agent asks a
+// question, or the Server asks to approve a tool call. Owner is never a sender
+// that an agent or app can claim.
+const Owner = "@owner"
+
 // CommunicationEnabled reports whether the system has addressable agents.
 // Permissions to initiate work remain independent and deny by default.
 func (s System) CommunicationEnabled() bool { return len(s.Agents) > 0 }
@@ -27,6 +32,10 @@ func (s System) CanInitiate(from, action, to string) bool {
 	a, ok := s.Agents[from]
 	if !ok || from == to {
 		return false
+	}
+	// Every agent may ask the owner. It grants no authority over anyone.
+	if to == Owner {
+		return action == "request"
 	}
 	if _, ok := s.Agents[to]; !ok {
 		return false

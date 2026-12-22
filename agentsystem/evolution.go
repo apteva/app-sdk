@@ -74,7 +74,7 @@ func (s System) validateEvolution() error {
 		return nil
 	}
 	e := s.Evolution
-	known := []string{"instructions", "model", "reasoning", "communication", "create_agent", "capabilities", "permissions", "groups", "metadata", "mode", "proactivity", "memory", "templates", "bindings", "interfaces"}
+	known := []string{"instructions", "model", "reasoning", "communication", "create_agent", "capabilities", "permissions", "groups", "metadata", "mode", "proactivity", "memory", "templates", "bindings", "interfaces", "triggers"}
 	for _, k := range e.AllowedChanges {
 		if !slices.Contains(known, k) || slices.Contains(e.Protected, k) {
 			return fmt.Errorf("unknown or protected change %q", k)
