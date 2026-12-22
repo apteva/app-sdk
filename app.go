@@ -1352,6 +1352,7 @@ type BrowserOriginPolicyClient interface {
 // platform-level fact apps need to read at runtime — keep it small;
 // per-app config_schema still owns per-app knobs.
 type PlatformInfo struct {
+	System                   *SystemCapabilities      `json:"system,omitempty"`
 	AsyncResultNotifications *AsyncResultCapabilities `json:"async_result_notifications,omitempty"`
 	// FileReferences advertises the optional durable attachment contract.
 	FileReferences        string          `json:"file_references,omitempty"`

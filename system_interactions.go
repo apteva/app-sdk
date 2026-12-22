@@ -1,0 +1,239 @@
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"github.com/apteva/app-sdk/agentsystem"
+)
+
+// SystemClient is scoped to an app installation, not an operator credential.
+type SystemClient struct {
+	client   *httpPlatformClient
+	project  string
+	delivery SystemDelivery
+}
+
+func (c *AppCtx) SystemAPI() *SystemClient {
+	if c == nil {
+		return nil
+	}
+	project, inner := c.CurrentProject(), c.platform
+	for {
+		scoped, ok := inner.(*projectScopedClient)
+		if !ok {
+			break
+		}
+		if project != "" && scoped.projectID != "" && scoped.projectID != project {
+			return nil
+		}
+		if scoped.projectID != "" {
+			project = scoped.projectID
+		}
+		inner = scoped.inner
+	}
+	h, ok := inner.(*httpPlatformClient)
+	if !ok || h == nil || project == "" {
+		return nil
+	}
+	return &SystemClient{client: h, project: project}
+}
+
+// SystemDelivery applies only to new exchanges. ThreadID must already belong
+// to this installation in the current project. Empty selects the main thread.
+type SystemDelivery struct {
+	ThreadID string `json:"thread_id,omitempty"`
+	Notify   bool   `json:"notify,omitempty"`
+	// Parent links a delegation to a message received by this caller thread.
+	Parent string `json:"parent_id,omitempty"`
+}
+
+// WithDelivery returns a scoped copy. It never mutates shared clients.
+func (c SystemClient) WithDelivery(options SystemDelivery) *SystemClient {
+	c.delivery = options
+	return &c
+}
+
+type SystemTarget = agentsystem.SystemTarget
+
+func (c *SystemClient) Receive(ctx context.Context, iface, key, message string) (agentsystem.Interaction, error) {
+	return c.ReceiveTarget(ctx, SystemTarget{Interface: iface}, key, message)
+}
+func (c *SystemClient) ReceiveTarget(ctx context.Context, target SystemTarget, key, message string) (agentsystem.Interaction, error) {
+	return c.dispatch(ctx, target, key, message, false)
+}
+
+// Delegate acts only for the authenticated agent during its current MCP call.
+// The Server resolves the sender and return thread. No caller-supplied ID
+// or saved Caller can authorize delegation.
+func (c *SystemClient) Delegate(ctx context.Context, to, key, message string) (agentsystem.Interaction, error) {
+	return c.dispatch(ctx, SystemTarget{Agent: to}, key, message, true)
+}
+
+func (c *SystemClient) dispatch(ctx context.Context, target SystemTarget, key, message string, delegate bool) (v agentsystem.Interaction, err error) {
+	if err := target.Validate(); err != nil {
+		return v, err
+	}
+	if strings.TrimSpace(key) == "" || strings.TrimSpace(message) == "" {
+		return v, errors.New("target, key and message required")
+	}
+	body := struct {
+		SystemDelivery
+		Project string `json:"project_id"`
+		Key     string `json:"key"`
+		Message string `json:"message"`
+		SystemTarget
+		Delegate string `json:"delegate,omitempty"`
+		Caller   string `json:"caller,omitempty"`
+	}{SystemDelivery: c.delivery, Project: c.project, Key: key, Message: message}
+	if delegate {
+		body.Caller, _ = ctx.Value(systemCallerKey{}).(string)
+		if body.Caller == "" {
+			return v, errors.New("delegation requires an active agent tool call")
+		}
+		body.Delegate = target.Agent
+	} else {
+		if c.delivery.Parent != "" {
+			return v, errors.New("only delegation accepts a parent interaction")
+		}
+		body.SystemTarget = target
+	}
+	err = c.client.postWithContext(ctx, c.client.client, "/api/apps/callback/system", body, &v)
+	return
+}
+
+func (c *SystemClient) Result(ctx context.Context, id string) (v agentsystem.History, err error) {
+	if id == "" {
+		return v, errors.New("interaction ID required")
+	}
+	err = c.client.postWithContext(ctx, c.client.client, "/api/apps/callback/system", map[string]string{"project_id": c.project, "id": id}, &v)
+	return
+}
+
+// Propose submits a draft for an attached agent. App credentials never
+// confer permission to run verifications, approve or deploy a proposal.
+func (c *SystemClient) Propose(ctx context.Context, in agentsystem.ProposalInput) (v agentsystem.ProposalReceipt, err error) {
+	if in.Base <= 0 || strings.TrimSpace(in.Reason) == "" || in.Document != "" || in.Restore != 0 || (in.Create != nil) == (in.Agent != "") {
+		return v, errors.New("provide a base revision, reason and either an attached agent or a specialist")
+	}
+	err = c.client.postWithContext(ctx, c.client.client, "/api/apps/callback/system", map[string]any{"project_id": c.project, "proposal": in}, &v)
+	return
+}
+
+// ProposalBase returns only the active revision for a bound agent. This
+// does not grant the caller access to the project definition or its history.
+func (c *SystemClient) ProposalBase(ctx context.Context, agent string) (int, error) {
+	if strings.TrimSpace(agent) == "" {
+		return 0, errors.New("agent key required")
+	}
+	var result struct {
+		Revision int `json:"revision"`
+	}
+	err := c.client.postWithContext(ctx, c.client.client, "/api/apps/callback/system", map[string]string{"project_id": c.project, "revision_for": agent}, &result)
+	return result.Revision, err
+}
+
+// Evaluate triggers only the project's configured scripted checks for an
+// explicitly allowlisted installation. Pass zero for the current revision and optionally select one evaluation key.
+func (c *SystemClient) Evaluate(ctx context.Context, base int, keys ...string) (v agentsystem.EvaluationReceipt, err error) {
+	if base < 0 {
+		return v, errors.New("invalid base revision")
+	}
+	in := agentsystem.EvaluationRequest{Base: base}
+	if len(keys) > 1 || len(keys) == 1 && strings.TrimSpace(keys[0]) == "" {
+		return v, errors.New("choose one named evaluation")
+	}
+	if len(keys) == 1 {
+		in.Key = keys[0]
+	}
+	err = c.client.postWithContext(ctx, c.client.client, "/api/apps/callback/system", map[string]any{"project_id": c.project, "evaluation": in}, &v)
+	return
+}
+
+// CaptureScenario prepares an unsaved draft for an execution initiated by this
+// installation. Supply the original message and optional recorded reply.
+// The server never returns another participant's private message.
+func (c *SystemClient) CaptureScenario(ctx context.Context, in agentsystem.CaptureRequest) (v agentsystem.CapturedScenario, err error) {
+	if in.AgentID <= 0 || in.ExecutionID == "" || strings.TrimSpace(in.Message) == "" || in.TraceID != "" || in.ActivityID != "" || in.Snapshot != "" {
+		return v, errors.New("provide an agent, an owned execution and a message")
+	}
+	err = c.client.postWithContext(ctx, c.client.client, "/api/apps/callback/system", map[string]any{"project_id": c.project, "capture": in}, &v)
+	return
+}
+
+// HeaderSystemCaller is set exclusively by the Server's signed MCP proxy.
+const HeaderSystemCaller = "X-Apteva-System-Caller"
+
+type systemCallerKey struct{}
+
+// SystemCapabilities describes protocol support, never a permission grant.
+type SystemCapabilities struct {
+	Version           int  `json:"version"`
+	Threads           bool `json:"threads"`
+	Delegation        bool `json:"delegation"`
+	ReplyEvents       bool `json:"reply_events"`
+	DirectAgents      bool `json:"direct_agents,omitempty"`
+	ExchangeOwnership bool `json:"exchange_ownership"`
+}
+
+type ExchangeOwner string
+
+const (
+	LegacyExchange ExchangeOwner = "legacy"
+	SystemExchange ExchangeOwner = "system"
+)
+
+// SelectExchangeOwner is a migration decision, never a retry fallback. Persist
+// the returned owner with the app's message/task before sending. An unmarked
+// in-flight exchange predates adoption. Never re-send it via a new transport.
+func (p *PlatformInfo) SelectExchangeOwner(saved ExchangeOwner, inFlight bool) (ExchangeOwner, error) {
+	if saved == LegacyExchange || saved == "" && inFlight {
+		return LegacyExchange, nil
+	}
+	if saved != "" && saved != SystemExchange {
+		return "", errors.New("unknown exchange owner")
+	}
+	if p != nil && p.System != nil && p.System.Version >= 1 && p.System.Threads && p.System.Delegation && p.System.ReplyEvents && p.System.ExchangeOwnership {
+		return SystemExchange, nil
+	}
+	if saved == SystemExchange {
+		return saved, errors.New("pinned system exchange requires a compatible Server")
+	}
+	return LegacyExchange, nil
+}
+
+// Exchange describes an existing delivery in either ledger.
+type Exchange struct {
+	Owner ExchangeOwner `json:"owner"`
+	ID    string        `json:"id,omitempty"`
+}
+
+// ResolveExchange recovers ownership and the interaction ID after an ambiguous
+// receipt. An empty owner means no tracked record. Keep the saved owner.
+func (c *SystemClient) ResolveExchange(ctx context.Context, key string) (v Exchange, err error) {
+	if strings.TrimSpace(key) == "" {
+		return v, errors.New("exchange key required")
+	}
+	err = c.client.postWithContext(ctx, c.client.client, "/api/apps/callback/system", map[string]string{"project_id": c.project, "lookup": key}, &v)
+	return
+}
+
+// DecodeSystemReply recognizes a targeted, durable AppBus notification. Use
+// Parent with Result in event.ProjectID for the private message. Deduplicate
+// by event.DeliveryID or reply.ID before acknowledging the event.
+func DecodeSystemReply(event Event) (agentsystem.Interaction, bool) {
+	var x agentsystem.Interaction
+	if event.Event != AppBusDeliveryEvent || event.SourceApp != "apteva-server" || event.SourceInstallID != 0 || event.ProjectID == "" || event.DeliveryID == "" || event.Data["topic"] != agentsystem.InteractionTopic || event.Data["subscription_key"] != SystemReplySubscription {
+		return x, false
+	}
+	raw, err := json.Marshal(event.Data["data"])
+	if err != nil || json.Unmarshal(raw, &x) != nil || x.Action != "reply" || x.Parent == "" || x.ID == "" || x.ID != event.Data["event_id"] || x.InstallID <= 0 || x.TraceID == "" || x.SimulationID != "" || x.Message != "" || len(x.Steps) > 0 || (x.Status != "delivered" && x.Status != "settled") || (x.Outcome != "completed" && x.Outcome != "failed") {
+		return agentsystem.Interaction{}, false
+	}
+	return x, true
+}
+
+// The slash keeps this key outside the app-defined subscription namespace.
+const SystemReplySubscription = "/system.interaction"

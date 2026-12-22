@@ -6,6 +6,51 @@ prompt fragments, UI panels, and workers.
 
 Apps depend on this module only — never on `apteva-server` internals.
 
+## Project system communication
+
+An installed app with `platform.instances.write` and an enabled attachment to the destination agent can send input directly to that agent or through a named project interface. Use the existing project-scoped `AppCtx`. The project owner defines the route. The app supplies a stable operation key and a message.
+
+```go
+client := appCtx.SystemAPI()
+if client == nil {
+    return errors.New("project system client unavailable")
+}
+item, err := client.ReceiveTarget(ctx, sdk.SystemTarget{Agent: "manager"}, operationKey, "List project files")
+if err != nil {
+    return err
+}
+// Store item.ID. After a system.interaction notification or on a later check:
+history, err := client.Result(ctx, item.ID)
+```
+
+Inspect `item.Status` and `item.Problem`. Keep the key stable across retries. The first history item is the input. A second item, when present, is its direct reply. The callback never returns another installation's history or private child exchanges.
+
+### Adopting system delivery
+
+Call `appCtx.PlatformInfo()` before opting in. The optional `System` field advertises protocol support. Check `info.System.DirectAgents` before using direct agent targets. Specify exactly one of `Agent` and `Interface`. A thread preserves context on the selected agent. Project interfaces, permissions and agent bindings are still checked on every call. Existing `Receive` callers retain their original main-thread, pull-only behavior.
+
+1. Store one owner per logical message or task. Use `info.SelectExchangeOwner(saved, inFlight)` and persist the owner and stable key before dispatch. An unmarked exchange already in flight stays on its original legacy transport. A saved system exchange waits for a compatible Server on downgrade. Treat errors as a reason to pause the exchange.
+2. On upgrades, use `client.ResolveExchange(ctx, key)` to reconcile existing tracked work. A system record includes its interaction ID for `Result`. A legacy record stays with the original tracked-event handler. An empty owner says nothing about untracked deliveries, so preserve your app's records. Never fall back to another transport on a timeout or permission error.
+3. For an existing chat, reuse its exact thread and profile. Use the existing project-scoped `ThreadProfileClient.EnsureThread` with no input events to establish a missing scope for a thread your app owns. Include the system MCP server in restricted tool profiles. A non-main destination needs `platform.threads.write`. Deliver the new message once through `Receive`.
+
+```go
+delivery := client.WithDelivery(sdk.SystemDelivery{ThreadID: threadID, Notify: true})
+item, err := delivery.Receive(ctx, "inbox", messageKey, text)
+```
+
+Inside a signed local agent's `Tool.HandlerCtx`, use the original request context. Both agents must be attached and the project must permit this delegation. `Parent` is optional and links the work to an interaction received by the calling agent in this thread. The destination defaults to its main thread. The reply returns to the caller's original thread.
+
+```go
+delivery := client.WithDelivery(sdk.SystemDelivery{Parent: parentID, Notify: true})
+item, err := delivery.Delegate(ctx, "files", taskKey, instruction)
+```
+
+`Notify` requires `platform.events.subscribe`. Register an `sdk.EventHandler` for `sdk.AppBusDeliveryEvent`. Call `reply, ok := sdk.DecodeSystemReply(event)` and pass other events to your normal handler. Use `appCtx.SystemAPI().Result(ctx, reply.Parent)` in the event's scoped project to fetch the private text. Correlate with `reply.Parent` and `reply.TraceID`. A reply can arrive before the send returns.
+
+Persist the receipt keyed by `event.DeliveryID` or `reply.ID` alongside the app update in one transaction. Return an error on a transient failure so the existing AppBus outbox retries. Return success for a duplicate already committed. Only explicit replies produce these notifications. A settled execution may still be awaiting a reply. The public `system.interaction` feed carries metadata for observers.
+
+Operators using the `agentsystem.Client` can call `Runtime`, `Receive` and `Interactions` with an authenticated HTTP client. Keep operator credentials outside app sidecars.
+
 For optional independently deployed services owned by an app, see
 [owned app components](docs/components.md).
 
@@ -418,3 +463,24 @@ SDK v0.105.0 adds optional manifest declarations for:
 The SDK preserves and validates these declarations. Their host behavior requires
 a supporting Apteva Server/dashboard release; support is currently local and
 unreleased. Older hosts can ignore the optional metadata.
+
+### Project evaluation
+
+An attached app with `platform.instances.write` and a capability listed in the project's `evaluation.app_triggers` can use `ctx.WithProject(projectID).SystemAPI()`. The project controls which saved scripted scenarios run. Pass a revision to pin it, or zero for the current one.
+
+```go
+api := ctx.WithProject(projectID).SystemAPI()
+job, err := api.Evaluate(requestContext, 0)
+```
+
+Correlate `job.ID` with the existing AppBus topic `agentsystem.EvaluationTopic` (`system.evaluation`) from `apteva-server` in the same project. Decode `agentsystem.EvaluationReceipt` for progress, outcome and regression counts. The event excludes transcripts and fixtures.
+
+Use `api.CaptureScenario` with an `agentsystem.CaptureRequest` containing `AgentID`, the tracked Core `ExecutionID` your installation initiated, and a sanitized `Message`. Optionally add `Reply` for replay and `Expected` for a separate assertion. The result is an editable draft. Display warnings and let an operator review the content. App credentials cannot use this route to browse private traces, save a definition, approve charges or deploy changes.
+
+The operator client in `agentsystem` provides `Health`, `CaptureScenario`, `Evaluate`, `Evaluation`, `CancelEvaluation` and `SetEvaluationConsent`. Set `EvaluationRequest.Key` to a saved evaluation key when starting a run or changing recurring consent. `Health.Evaluations` lists the definitions and `Health.Schedules` reports consent by key. The app callback accepts `Evaluate(ctx, base, key)` for allowed scripted checks. Duplicate evaluations start with manual scheduling in the dashboard. A proposal can include `EvaluationID` to require rechecking a failure against a candidate.
+
+### Operator review of team plans
+
+Use `agentsystem.Client.Propose` with the current `Base`, a `Reason`, the full `Document` and `PlanMode` to test a proposed team with new scenarios. Valid modes are `scripted`, `simulated` and `sandbox`. Existing scenarios and the active verification policy must be preserved. Only operators and the project Helper can submit full team plans.
+
+Use `TestProposal` with the exact proposal version. Model runs require explicit spending consent. Fetch `Proposal` for results. If a trial has `CandidateOnly` set, display the candidate evidence without a baseline or a score delta. Team plans require review by a project owner even under an automatic evolution policy. An owner uses the current version with `ApplyProposal` or `RejectProposal`. Apps can continue to consume project AppBus events and do not need to implement an approval UI.

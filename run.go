@@ -423,6 +423,10 @@ func mountFrameworkRoutes(mux *http.ServeMux, app App, ctx *AppCtx) {
 				return
 			}
 		}
+		if matched == 0 && eventName == AppBusDeliveryEvent && ev.Data["subscription_key"] == SystemReplySubscription {
+			http.Error(w, "system reply handler required", http.StatusUnprocessableEntity)
+			return
+		}
 		if matched == 0 && eventName == AgentEventLifecycleEvent {
 			http.Error(w, "agent lifecycle event handler required", http.StatusUnprocessableEntity)
 			return
@@ -824,7 +828,11 @@ func (h *mcpHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "tools/call":
 		name, _ := req.Params["name"].(string)
 		args, _ := req.Params["arguments"].(map[string]any)
-		body, native, callErr := h.callToolResult(r.Context(), h.buildCaller(r), strings.TrimSpace(r.Header.Get(HeaderBoundCallerInstallID)) != "", name, args)
+		callCtx := r.Context()
+		if token := r.Header.Get(HeaderSystemCaller); token != "" {
+			callCtx = context.WithValue(callCtx, systemCallerKey{}, token)
+		}
+		body, native, callErr := h.callToolResult(callCtx, h.buildCaller(r), strings.TrimSpace(r.Header.Get(HeaderBoundCallerInstallID)) != "", name, args)
 		if callErr != nil {
 			writeMCPErr(w, req.ID, callErr.Code, callErr.Message)
 			return
