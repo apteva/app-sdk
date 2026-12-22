@@ -1,0 +1,111 @@
+package agentsystem
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"strings"
+)
+
+// InteractionTopic is published on the existing apteva-server AppBus lane.
+// Decode the event data into Interaction. Messages and steps are private.
+const InteractionTopic = "system.interaction"
+
+// Server adds these to a trace when a request or delegation gets no answer: one
+// reminder to the recipient, then one notice to the requester. Participants
+// cannot send them. The exchange stays StatusUnanswered until a late reply.
+const (
+	ActionRemind     = "remind"
+	ActionNotice     = "notice"
+	StatusUnanswered = "unanswered"
+)
+
+// Input never carries a sender, project, thread, execution or trace identity.
+// Those are derived from the authenticated caller and the parent interaction.
+type Input struct {
+	Agent     string `json:"agent,omitempty"`
+	Action    string `json:"action"`
+	Key       string `json:"key"`
+	Message   string `json:"message"`
+	To        string `json:"to,omitempty"`
+	Interface string `json:"interface,omitempty"`
+	Group     string `json:"group,omitempty"`
+	Parent    string `json:"parent_id,omitempty"`
+	Outcome   string `json:"outcome,omitempty"`
+}
+type Interaction struct {
+	SimulationID string `json:"simulation_id,omitempty"`
+	ID           string `json:"id"`
+	TraceID      string `json:"trace_id"`
+	Parent       string `json:"parent_id,omitempty"`
+	Revision     int    `json:"revision"`
+	Action       string `json:"action"`
+	From         string `json:"from"`
+	To           string `json:"to"`
+	SenderID     int64  `json:"sender_id,omitempty"`
+	RecipientID  int64  `json:"recipient_id,omitempty"`
+	InstallID    int64  `json:"install_id,omitempty"`
+	UserID       int64  `json:"user_id,omitempty"`
+	Message      string `json:"message,omitempty"`
+	Status       string `json:"status"`
+	Outcome      string `json:"outcome,omitempty"`
+	Problem      string `json:"problem,omitempty"`
+	ExecutionID  string `json:"execution_id,omitempty"`
+	Lifecycle    string `json:"lifecycle,omitempty"`
+	CreatedAt    string `json:"created_at"`
+	UpdatedAt    string `json:"updated_at"`
+	Duplicate    bool   `json:"duplicate,omitempty"`
+	Steps        []Step `json:"steps,omitempty"`
+}
+type Step struct {
+	Time    string `json:"time"`
+	Type    string `json:"type"`
+	Name    string `json:"name,omitempty"`
+	Success *bool  `json:"success,omitempty"`
+}
+type Runtime struct {
+	Enabled       bool                 `json:"enabled"`
+	Revision      int                  `json:"revision"`
+	Relationships []Relationship       `json:"relationships"`
+	Interfaces    map[string]Interface `json:"interfaces,omitempty"`
+	Agents        map[string]string    `json:"agents"`
+	Groups        map[string]Group     `json:"groups,omitempty"`
+}
+type History struct {
+	Interactions []Interaction `json:"interactions"`
+	Next         string        `json:"next,omitempty"`
+}
+
+func (c Client) Runtime(ctx context.Context, p string) (v Runtime, e error) {
+	e = c.call(ctx, p, "/runtime", nil, &v)
+	return
+}
+
+// SystemTarget selects one explicit external destination. The receiving
+// thread is delivery context, never a routing selector.
+type SystemTarget struct {
+	Agent     string `json:"agent,omitempty"`
+	Interface string `json:"interface,omitempty"`
+}
+
+func (t SystemTarget) Validate() error {
+	if (t.Agent == "") == (t.Interface == "") || strings.TrimSpace(t.Agent) != t.Agent || strings.TrimSpace(t.Interface) != t.Interface {
+		return errors.New("select exactly one agent or named interface")
+	}
+	return nil
+}
+func (c Client) Receive(ctx context.Context, p, key, iface, message string) (Interaction, error) {
+	return c.ReceiveTarget(ctx, p, key, SystemTarget{Interface: iface}, message)
+}
+func (c Client) ReceiveTarget(ctx context.Context, p, key string, target SystemTarget, message string) (v Interaction, e error) {
+	if e = target.Validate(); e != nil {
+		return
+	}
+	e = c.call(ctx, p, "/interactions", Input{Action: "receive", Key: key, Agent: target.Agent, Interface: target.Interface, Message: message}, &v)
+	return
+}
+func (c Client) Interactions(ctx context.Context, p, trace, cursor string) (v History, e error) {
+	q := url.Values{"trace_id": {trace}, "before": {cursor}}
+	e = c.call(ctx, p, "/interactions?"+q.Encode(), nil, &v)
+	return
+}
