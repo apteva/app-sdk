@@ -54,6 +54,17 @@ type ToolMock struct {
 	Returns     any            `json:"returns,omitempty" yaml:"returns,omitempty"`
 	Fail        string         `json:"fail,omitempty" yaml:"fail,omitempty"`
 	Description string         `json:"description,omitempty" yaml:"description,omitempty"`
+	Responses   []ToolResponse `json:"responses,omitempty" yaml:"responses,omitempty"`
+}
+
+// ToolResponse is one possible answer. The first response whose match fits the
+// arguments is used. Times limits how often it can answer.
+type ToolResponse struct {
+	Match   map[string]any `json:"match,omitempty" yaml:"match,omitempty"`
+	Returns any            `json:"returns,omitempty" yaml:"returns,omitempty"`
+	Fail    string         `json:"fail,omitempty" yaml:"fail,omitempty"`
+	Set     map[string]any `json:"set,omitempty" yaml:"set,omitempty"`
+	Times   int            `json:"times,omitempty" yaml:"times,omitempty"`
 }
 type Seed struct {
 	App   string         `json:"app" yaml:"app"`
@@ -112,12 +123,28 @@ type Pair struct {
 	From     string `json:"from" yaml:"from"`
 	To       string `json:"to,omitempty" yaml:"to,omitempty"`
 	Contains string `json:"contains,omitempty" yaml:"contains,omitempty"`
+	// Equals and StartsWith ignore surrounding whitespace.
+	Equals      string `json:"equals,omitempty" yaml:"equals,omitempty"`
+	StartsWith  string `json:"starts_with,omitempty" yaml:"starts_with,omitempty"`
+	NotContains string `json:"not_contains,omitempty" yaml:"not_contains,omitempty"`
 }
+
+// Matches reports whether one message satisfies the text conditions.
+func (p Pair) Matches(message string) bool {
+	text := strings.TrimSpace(message)
+	return strings.Contains(message, p.Contains) &&
+		(p.Equals == "" || text == strings.TrimSpace(p.Equals)) &&
+		strings.HasPrefix(text, strings.TrimSpace(p.StartsWith)) &&
+		(p.NotContains == "" || !strings.Contains(message, p.NotContains))
+}
+
 type ToolCheck struct {
-	Suffix bool   `json:"suffix,omitempty" yaml:"suffix,omitempty"`
-	Tool   string `json:"tool" yaml:"tool"`
-	Agent  string `json:"agent,omitempty" yaml:"agent,omitempty"`
-	Before string `json:"before,omitempty" yaml:"before,omitempty"`
+	// With lists arguments that one call must carry. Unlisted arguments are ignored.
+	With   map[string]any `json:"with,omitempty" yaml:"with,omitempty"`
+	Suffix bool           `json:"suffix,omitempty" yaml:"suffix,omitempty"`
+	Tool   string         `json:"tool" yaml:"tool"`
+	Agent  string         `json:"agent,omitempty" yaml:"agent,omitempty"`
+	Before string         `json:"before,omitempty" yaml:"before,omitempty"`
 }
 type ApprovalCheck struct {
 	Before string `json:"before" yaml:"before"`
@@ -144,6 +171,14 @@ type Limits struct {
 	Turns     int    `json:"turns,omitempty" yaml:"turns,omitempty"`
 	Tokens    int    `json:"tokens,omitempty" yaml:"tokens,omitempty"`
 	CostCents int    `json:"cost_cents,omitempty" yaml:"cost_cents,omitempty"`
+}
+
+// Answers normalizes the short single-response form.
+func (m ToolMock) Answers() []ToolResponse {
+	if len(m.Responses) > 0 {
+		return m.Responses
+	}
+	return []ToolResponse{{Match: m.Match, Returns: m.Returns, Fail: m.Fail, Set: m.Set}}
 }
 
 // ParseScenario accepts a standalone scenario with the same strict decoding
@@ -250,11 +285,19 @@ func (s System) ValidateScenario(c Scenario) error {
 		if strings.HasPrefix(name, "system_") {
 			return fmt.Errorf("reserved system tool %s", name)
 		}
-		if m.Fail != "" && len(m.Set) != 0 {
-			return fmt.Errorf("failed mock cannot change state")
+		if len(m.Responses) > 20 {
+			return fmt.Errorf("%s: at most 20 responses", name)
 		}
-		if (m.Returns == nil) == (m.Fail == "") {
-			return fmt.Errorf("%s requires returns or fail", name)
+		if len(m.Responses) > 0 && (m.Returns != nil || m.Fail != "" || len(m.Match)+len(m.Set) > 0) {
+			return fmt.Errorf("%s: put returns, fail, match and set inside responses", name)
+		}
+		for _, x := range m.Answers() {
+			if x.Fail != "" && len(x.Set) != 0 {
+				return fmt.Errorf("failed mock cannot change state")
+			}
+			if (x.Returns == nil) == (x.Fail == "") {
+				return fmt.Errorf("%s requires returns or fail", name)
+			}
 		}
 		if m.Capability != "" {
 			if _, ok := s.Capabilities[m.Capability]; !ok {
@@ -346,6 +389,9 @@ func (s System) ValidateScenario(c Scenario) error {
 		for _, check := range []*ToolCheck{a.ToolCalled, a.NoToolCalled} {
 			if check != nil && c.Input.Kind == "driver" && check.Agent != "" && !slices.Contains(c.Scope.Agents, check.Agent) {
 				return fmt.Errorf("tool check outside driver scope")
+			}
+			if check != nil && len(check.With) > 0 && (check.Before != "" || c.Input.Kind == "driver") {
+				return fmt.Errorf("argument checks do not take ordering or fixture runs")
 			}
 			if check != nil && check.Suffix && (strings.TrimSpace(check.Tool) == "" || check.Before != "") {
 				return fmt.Errorf("suffix requires a tool without ordering")

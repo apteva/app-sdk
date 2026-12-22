@@ -38,7 +38,7 @@ evolution: {mode: approval, verification: {evaluations: [buy]}}
 		}
 	}
 	if _, e = Parse([]byte(doc + "evaluation: {schedule: daily}")); e == nil {
-		t.Fatal("ambiguous migration")
+		t.Fatal("accepted the removed single evaluation")
 	}
 }
 
@@ -56,7 +56,7 @@ evaluations:
 	if e != nil {
 		t.Fatal(e)
 	}
-	q := d.ReviewPolicy(d.Evaluations["test"])
+	q := d.ReviewPolicy(d.Evaluations["test"], Scenario{})
 	if q.Model != "review" || *q.MinimumScore != 0 || len(q.Criteria) != 1 || q.Rubric != "Project\nExtra" {
 		t.Fatal(q)
 	}

@@ -37,6 +37,10 @@ type EvaluationBaseline struct {
 	MeanDurationMS float64 `json:"mean_duration_ms"`
 }
 type EvaluationRun struct {
+	// NotJudged runs count neither for nor against reliability.
+	NotJudged      int                 `json:"not_judged,omitempty" yaml:"not_judged,omitempty"`
+	TestsVersion   int                 `json:"tests_version,omitempty" yaml:"tests_version,omitempty"`
+	CostUnknown    bool                `json:"cost_unknown,omitempty" yaml:"cost_unknown,omitempty"`
 	MeanQuality    *float64            `json:"mean_quality,omitempty" yaml:"mean_quality,omitempty"`
 	Judged         int                 `json:"judged,omitempty" yaml:"judged,omitempty"`
 	MeanScore      *float64            `json:"mean_score,omitempty" yaml:"mean_score,omitempty"`
@@ -66,6 +70,7 @@ type EvaluationRun struct {
 	Results        []EvaluationResult  `json:"results,omitempty" yaml:"results,omitempty"`
 }
 type EvaluationResult struct {
+	NotJudged        bool         `json:"not_judged,omitempty" yaml:"not_judged,omitempty"`
 	Scenario         string       `json:"scenario" yaml:"scenario"`
 	Repetition       int          `json:"repetition" yaml:"repetition"`
 	Fingerprint      string       `json:"fingerprint" yaml:"fingerprint"`
@@ -81,6 +86,7 @@ type EvaluationSchedule struct {
 	ApprovalRequired bool   `json:"approval_required,omitempty"`
 }
 type SystemHealth struct {
+	TestsVersion     int                           `json:"tests_version"`
 	Schedules        map[string]EvaluationSchedule `json:"schedules,omitempty"`
 	Evaluations      map[string]Evaluation         `json:"evaluations,omitempty"`
 	Revision         int                           `json:"revision" yaml:"revision"`

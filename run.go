@@ -319,6 +319,7 @@ func cachedPublicRouteMatcher(pattern string) (matcher *http.ServeMux) {
 func mountFrameworkRoutes(mux *http.ServeMux, app App, ctx *AppCtx) {
 	mountComponentRoutes(mux, app)
 	mountIntegrationSimulationRoute(mux, app, ctx)
+	mountProjectDataRoute(mux, app, ctx)
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
 		if ctx != nil && ctx.restore != nil {
 			// The platform requires this field after passing a restore

@@ -40,6 +40,11 @@ type ProposalAction struct {
 	Note        string `json:"note,omitempty" yaml:"note,omitempty"`
 }
 type Proposal struct {
+	Summary []TrialSummary `json:"summary,omitempty"`
+	// TestsVersion is the suite the evidence was produced with.
+	TestsVersion int `json:"tests_version,omitempty"`
+	// PlannedTrials is the full size of the last verification.
+	PlannedTrials  int             `json:"planned_trials,omitempty"`
 	NamedOnly      bool            `json:"named_only,omitempty"`
 	EvaluationKey  string          `json:"evaluation_key,omitempty"`
 	RequiresModels bool            `json:"requires_models,omitempty"`
@@ -82,26 +87,45 @@ type ProposalEvent struct {
 	UserID int64  `json:"user_id" yaml:"user_id"`
 	Note   string `json:"note,omitempty" yaml:"note,omitempty"`
 }
+
+// TrialSummary compares pass rates of one scenario over all repetitions.
+type TrialSummary struct {
+	Scenario        string   `json:"scenario" yaml:"scenario"`
+	Mode            string   `json:"mode" yaml:"mode"`
+	Runs            int      `json:"runs" yaml:"runs"`
+	Required        int      `json:"required" yaml:"required"`
+	BaselineRuns    int      `json:"baseline_runs" yaml:"baseline_runs"`
+	BaselinePassed  int      `json:"baseline_passed" yaml:"baseline_passed"`
+	CandidatePassed int      `json:"candidate_passed" yaml:"candidate_passed"`
+	NotJudged       int      `json:"not_judged,omitempty" yaml:"not_judged,omitempty"`
+	Passed          bool     `json:"passed" yaml:"passed"`
+	Problems        []string `json:"problems,omitempty" yaml:"problems,omitempty"`
+}
 type Trial struct {
-	Evaluations   []string    `json:"evaluations,omitempty"`
-	Mode          string      `json:"mode,omitempty"`
-	CandidateOnly bool        `json:"candidate_only,omitempty"`
-	Scenario      string      `json:"scenario" yaml:"scenario"`
-	Repetition    int         `json:"repetition" yaml:"repetition"`
-	Baseline      TrialResult `json:"baseline" yaml:"baseline"`
-	Candidate     TrialResult `json:"candidate" yaml:"candidate"`
-	Comparison    Comparison  `json:"comparison" yaml:"comparison"`
-	Passed        bool        `json:"passed" yaml:"passed"`
-	Error         string      `json:"error,omitempty" yaml:"error,omitempty"`
+	// ReusedBaseline marks a baseline taken from an earlier identical run.
+	ReusedBaseline bool        `json:"reused_baseline,omitempty"`
+	Evaluations    []string    `json:"evaluations,omitempty"`
+	Mode           string      `json:"mode,omitempty"`
+	CandidateOnly  bool        `json:"candidate_only,omitempty"`
+	Scenario       string      `json:"scenario" yaml:"scenario"`
+	Repetition     int         `json:"repetition" yaml:"repetition"`
+	Baseline       TrialResult `json:"baseline" yaml:"baseline"`
+	Candidate      TrialResult `json:"candidate" yaml:"candidate"`
+	Comparison     Comparison  `json:"comparison" yaml:"comparison"`
+	Passed         bool        `json:"passed" yaml:"passed"`
+	Error          string      `json:"error,omitempty" yaml:"error,omitempty"`
 }
 type TrialResult struct {
-	Quality    *QualityResult `json:"quality,omitempty" yaml:"quality,omitempty"`
-	ID         string         `json:"id" yaml:"id"`
-	Status     string         `json:"status" yaml:"status"`
-	Score      int            `json:"score" yaml:"score"`
-	Tokens     int            `json:"tokens" yaml:"tokens"`
-	CostUSD    float64        `json:"cost_usd" yaml:"cost_usd"`
-	DurationMS int64          `json:"duration_ms" yaml:"duration_ms"`
+	CostUnknown bool           `json:"cost_unknown,omitempty" yaml:"cost_unknown,omitempty"`
+	JudgeError  string         `json:"judge_error,omitempty" yaml:"judge_error,omitempty"`
+	Critical    []string       `json:"critical,omitempty" yaml:"critical,omitempty"`
+	Quality     *QualityResult `json:"quality,omitempty" yaml:"quality,omitempty"`
+	ID          string         `json:"id" yaml:"id"`
+	Status      string         `json:"status" yaml:"status"`
+	Score       int            `json:"score" yaml:"score"`
+	Tokens      int            `json:"tokens" yaml:"tokens"`
+	CostUSD     float64        `json:"cost_usd" yaml:"cost_usd"`
+	DurationMS  int64          `json:"duration_ms" yaml:"duration_ms"`
 }
 
 func (c Client) Propose(ctx context.Context, p string, in ProposalInput) (v Proposal, e error) {

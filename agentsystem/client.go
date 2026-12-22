@@ -39,11 +39,13 @@ type Request struct {
 }
 type Snapshot struct {
 	// AgentIDs associates portable keys with live instances in this project only.
-	AgentIDs   map[string]int64 `json:"agent_ids,omitempty"`
-	Revision   int              `json:"revision"`
-	Definition System           `json:"definition"`
-	YAML       string           `json:"yaml"`
-	Warnings   []string         `json:"warnings,omitempty"`
+	AgentIDs map[string]int64 `json:"agent_ids,omitempty"`
+	Revision int              `json:"revision"`
+	// TestsVersion counts changes to scenarios and evaluations separately.
+	TestsVersion int      `json:"tests_version"`
+	Definition   System   `json:"definition"`
+	YAML         string   `json:"yaml"`
+	Warnings     []string `json:"warnings,omitempty"`
 }
 type Plan struct {
 	CanApply bool     `json:"can_apply"`

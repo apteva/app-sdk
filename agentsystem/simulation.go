@@ -16,12 +16,15 @@ type SimulationRequest struct {
 	AllowModels bool   `json:"allow_models,omitempty" yaml:"allow_models,omitempty"`
 	Agent       string `json:"agent,omitempty" yaml:"agent,omitempty"`
 	Document    string `json:"document,omitempty" yaml:"document,omitempty"`
+	// Memory is none (default) or copy, a throwaway copy of live memory.
+	Memory string `json:"memory,omitempty" yaml:"memory,omitempty"`
 }
 
 // FixtureEvidence contains only outcomes for the declared local probes and
 // aggregate usage across the fixture. The server computes the verdict.
 type FixtureEvidence = transport.FixtureEvidence
 
+// ScenarioChange saves one test. Base is the tests version it was edited from.
 type ScenarioChange struct {
 	CreateOnly bool   `json:"create_only,omitempty"`
 	Name       string `json:"name" yaml:"name"`
@@ -29,8 +32,9 @@ type ScenarioChange struct {
 	Base       int    `json:"base" yaml:"base"`
 }
 type ScenarioList struct {
-	Revision  int                 `json:"revision" yaml:"revision"`
-	Scenarios map[string]Scenario `json:"scenarios" yaml:"scenarios"`
+	Revision     int                 `json:"revision" yaml:"revision"`
+	TestsVersion int                 `json:"tests_version" yaml:"tests_version"`
+	Scenarios    map[string]Scenario `json:"scenarios" yaml:"scenarios"`
 }
 type InputReceipt struct {
 	Number      int    `json:"number"`
@@ -41,7 +45,29 @@ type InputReceipt struct {
 	Time        string `json:"time"`
 	Interaction string `json:"interaction"`
 }
+
+// RunMemory states what the simulated agents could remember. Contents are
+// private and never part of a report.
+type RunMemory struct {
+	Mode    string `json:"mode" yaml:"mode"`
+	Records int    `json:"records" yaml:"records"`
+	Skills  int    `json:"skills" yaml:"skills"`
+	Digest  string `json:"digest,omitempty" yaml:"digest,omitempty"`
+}
+
+const StatusNotJudged = "not_judged"
+
 type SimulationRun struct {
+	Memory *RunMemory `json:"memory,omitempty" yaml:"memory,omitempty"`
+	// ToolVersions fingerprints the real tool definitions each capability had.
+	ToolVersions map[string]string `json:"tool_versions,omitempty" yaml:"tool_versions,omitempty"`
+	// Outdated lists capabilities whose tools changed after this run.
+	Outdated     []string `json:"outdated,omitempty" yaml:"outdated,omitempty"`
+	Warnings     []string `json:"warnings,omitempty" yaml:"warnings,omitempty"`
+	JudgeError   string   `json:"judge_error,omitempty" yaml:"judge_error,omitempty"`
+	TestsVersion int      `json:"tests_version,omitempty" yaml:"tests_version,omitempty"`
+	// CostUnknown means the provider reports no price, for example a subscription.
+	CostUnknown  bool             `json:"cost_unknown,omitempty" yaml:"cost_unknown,omitempty"`
 	Quality      *QualityResult   `json:"quality,omitempty" yaml:"quality,omitempty"`
 	Inputs       []InputReceipt   `json:"inputs,omitempty"`
 	EvaluationID string           `json:"evaluation_id,omitempty"`
@@ -98,6 +124,9 @@ type SimulationTool struct {
 	Time        string `json:"time" yaml:"time"`
 	ExecutionID string `json:"execution_id,omitempty" yaml:"execution_id,omitempty"`
 	Failed      bool   `json:"failed,omitempty" yaml:"failed,omitempty"`
+	// Isolated test data only. Both values are truncated.
+	Arguments map[string]any `json:"arguments,omitempty" yaml:"arguments,omitempty"`
+	Result    string         `json:"result,omitempty" yaml:"result,omitempty"`
 }
 type Comparison struct {
 	QualityDelta *float64 `json:"quality_delta,omitempty" yaml:"quality_delta,omitempty"`
@@ -132,6 +161,12 @@ func (c Client) Simulation(ctx context.Context, p, id string) (r SimulationRun, 
 }
 func (c Client) SubmitFixtureEvidence(ctx context.Context, p, id string, in FixtureEvidence) (r SimulationRun, e error) {
 	e = c.call(ctx, p, "/simulations/"+url.PathEscape(id)+"/evidence", in, &r)
+	return
+}
+
+// JudgeSimulation repeats only the quality review of a run that was not judged.
+func (c Client) JudgeSimulation(ctx context.Context, p, id string) (r SimulationRun, e error) {
+	e = c.call(ctx, p, "/simulations/"+url.PathEscape(id)+"/judge", struct{}{}, &r)
 	return
 }
 func (c Client) CancelSimulation(ctx context.Context, p, id string) (r SimulationRun, e error) {

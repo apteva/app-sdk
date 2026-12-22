@@ -24,7 +24,6 @@ type System struct {
 	Quality          *QualityPolicy        `json:"quality,omitempty" yaml:"quality,omitempty"`
 	Evaluations      map[string]Evaluation `json:"evaluations,omitempty" yaml:"evaluations,omitempty"`
 	EvaluationAccess *EvaluationAccess     `json:"evaluation_access,omitempty" yaml:"evaluation_access,omitempty"`
-	Evaluation       *Evaluation           `json:"evaluation,omitempty" yaml:"evaluation,omitempty"`
 	Evolution        *Evolution            `json:"evolution,omitempty" yaml:"evolution,omitempty"`
 	Scenarios        map[string]Scenario   `json:"scenarios,omitempty" yaml:"scenarios,omitempty"`
 	APIVersion       string                `json:"apiVersion" yaml:"apiVersion" enum:"agentsystem/v1alpha1"`
@@ -50,17 +49,19 @@ type PermissionRule struct {
 	Resource   string `json:"resource" yaml:"resource"`
 }
 type Agent struct {
-	Permissions   map[string]PermissionSet `json:"permissions,omitempty" yaml:"permissions,omitempty"`
-	Name          string                   `json:"name,omitempty" yaml:"name,omitempty"`
-	Instructions  string                   `json:"instructions,omitempty" yaml:"instructions,omitempty"`
-	Template      string                   `json:"template,omitempty" yaml:"template,omitempty"`
-	Model         string                   `json:"model,omitempty" yaml:"model,omitempty"`
-	Reasoning     *Reasoning               `json:"reasoning,omitempty" yaml:"reasoning,omitempty"`
-	Mode          string                   `json:"mode,omitempty" yaml:"mode,omitempty" enum:"cautious,learn,autonomous"`
-	Proactivity   *int                     `json:"proactivity,omitempty" yaml:"proactivity,omitempty" max:"100"`
-	Capabilities  []string                 `json:"capabilities,omitempty" yaml:"capabilities,omitempty"`
-	Communication *Communication           `json:"communication,omitempty" yaml:"communication,omitempty"`
-	Creation      *Creation                `json:"creation,omitempty" yaml:"creation,omitempty"`
+	Permissions  map[string]PermissionSet `json:"permissions,omitempty" yaml:"permissions,omitempty"`
+	Name         string                   `json:"name,omitempty" yaml:"name,omitempty"`
+	Instructions string                   `json:"instructions,omitempty" yaml:"instructions,omitempty"`
+	Template     string                   `json:"template,omitempty" yaml:"template,omitempty"`
+	Model        string                   `json:"model,omitempty" yaml:"model,omitempty"`
+	Reasoning    *Reasoning               `json:"reasoning,omitempty" yaml:"reasoning,omitempty"`
+	Mode         string                   `json:"mode,omitempty" yaml:"mode,omitempty" enum:"cautious,learn,autonomous"`
+	// Memory is the level only. Remembered content is private and never exported.
+	Memory        string         `json:"memory,omitempty" yaml:"memory,omitempty" enum:"off,notes,notes+flush,retrieval,learning"`
+	Proactivity   *int           `json:"proactivity,omitempty" yaml:"proactivity,omitempty" max:"100"`
+	Capabilities  []string       `json:"capabilities,omitempty" yaml:"capabilities,omitempty"`
+	Communication *Communication `json:"communication,omitempty" yaml:"communication,omitempty"`
+	Creation      *Creation      `json:"creation,omitempty" yaml:"creation,omitempty"`
 }
 type Reasoning struct {
 	Effort string `json:"effort" yaml:"effort" enum:"auto,none,minimal,low,medium,high,xhigh,max,ultra,persistent"`
@@ -72,9 +73,10 @@ type Interface struct {
 	Type  string `json:"type" yaml:"type" enum:"conversation,event,api"`
 	Agent string `json:"agent" yaml:"agent"`
 }
-type Capability struct {
-	Operations []string `json:"operations,omitempty" yaml:"operations,omitempty"`
-}
+
+// Capability names an app or connection. Attaching it grants the whole tool
+// surface. Narrow access with permissions, which the target app enforces.
+type Capability struct{}
 type Bindings struct {
 	Models       map[string]Model   `json:"models,omitempty" yaml:"models,omitempty"`
 	Capabilities map[string]Binding `json:"capabilities,omitempty" yaml:"capabilities,omitempty"`
@@ -101,75 +103,9 @@ type Creation struct {
 	MaxChildren    int      `json:"max_children" yaml:"max_children"`
 }
 type Policies struct {
-	Communication    string     `json:"communication,omitempty" yaml:"communication,omitempty" enum:"deny,allow"`
-	Approvals        []Approval `json:"approvals,omitempty" yaml:"approvals,omitempty"`
-	MaxAgents        *int       `json:"max_agents,omitempty" yaml:"max_agents,omitempty"`
-	MaxCreationDepth *int       `json:"max_creation_depth,omitempty" yaml:"max_creation_depth,omitempty"`
-}
-type Approval struct {
-	Operations []string `json:"operations" yaml:"operations"`
-	Required   bool     `json:"required" yaml:"required"`
-}
-
-// Normalize old saved definitions at the boundary. An omitted follow-up
-// targeted the original default even when the first input targeted someone else.
-func migrateEntry(raw map[string]any) error {
-	v, exists := raw["entry"]
-	if !exists {
-		return nil
-	}
-	name, ok := v.(string)
-	agents, _ := raw["agents"].(map[string]any)
-	if !ok || name == "" || agents[name] == nil {
-		return fmt.Errorf("invalid legacy entry agent")
-	}
-	delete(raw, "entry")
-	fill := func(v any) {
-		in, ok := v.(map[string]any)
-		if !ok {
-			return
-		}
-		_, agent := in["agent"]
-		_, iface := in["interface"]
-		if !agent && !iface {
-			in["agent"] = name
-		}
-	}
-	scenarios, _ := raw["scenarios"].(map[string]any)
-	for _, v := range scenarios {
-		c, _ := v.(map[string]any)
-		fill(c["input"])
-		timeline, _ := c["timeline"].([]any)
-		for _, in := range timeline {
-			fill(in)
-		}
-	}
-	return nil
-}
-
-// Stored JSON revisions bypass the YAML importer. Keep their original bytes
-// and IDs intact while exposing only the canonical form to readers.
-func (s *System) UnmarshalJSON(data []byte) error {
-	type document System
-	if bytes.Contains(data, []byte(`"entry"`)) {
-		var raw map[string]any
-		dec := json.NewDecoder(bytes.NewReader(data))
-		dec.UseNumber()
-		if err := dec.Decode(&raw); err != nil {
-			return err
-		}
-		if _, ok := raw["entry"]; ok {
-			if err := migrateEntry(raw); err != nil {
-				return err
-			}
-			var err error
-			data, err = json.Marshal(raw)
-			if err != nil {
-				return err
-			}
-		}
-	}
-	return json.Unmarshal(data, (*document)(s))
+	Communication    string `json:"communication,omitempty" yaml:"communication,omitempty" enum:"deny,allow"`
+	MaxAgents        *int   `json:"max_agents,omitempty" yaml:"max_agents,omitempty"`
+	MaxCreationDepth *int   `json:"max_creation_depth,omitempty" yaml:"max_creation_depth,omitempty"`
 }
 
 func (s System) YAML() (string, error) { b, e := yaml.Marshal(s); return string(b), e }
@@ -213,13 +149,6 @@ func decodeDocument(data []byte, dst any) error {
 	var raw any
 	if doc.Decode(&raw) != nil {
 		return fmt.Errorf("duplicate keys or invalid document")
-	}
-	if _, ok := dst.(*System); ok {
-		if rawMap, ok := raw.(map[string]any); ok {
-			if err := migrateEntry(rawMap); err != nil {
-				return err
-			}
-		}
 	}
 	if err := shape(reflect.TypeOf(dst).Elem(), raw, "system", reflect.StructField{}); err != nil {
 		return err
@@ -297,7 +226,7 @@ func shape(t reflect.Type, v any, path string, field reflect.StructField) error 
 		seen := map[string]bool{}
 		for i, x := range a {
 			if k, ok := x.(string); ok {
-				if seen[k] && field.Name != "Replies" {
+				if seen[k] && field.Name != "Replies" && field.Name != "Responses" {
 					return fmt.Errorf("%s: duplicate reference", path)
 				}
 				seen[k] = true
@@ -365,6 +294,9 @@ func (s System) Resolve(id string) Agent {
 	if a.Proactivity == nil {
 		a.Proactivity = t.Proactivity
 	}
+	if a.Memory == "" {
+		a.Memory = t.Memory
+	}
 	if a.Reasoning == nil {
 		a.Reasoning = t.Reasoning
 	}
@@ -414,28 +346,6 @@ func (s System) references() error {
 			return e
 		}
 	}
-	validOp := func(op string) bool {
-		k, v, has := strings.Cut(op, ".")
-		c, ok := s.Capabilities[k]
-		if !has {
-			return ok
-		}
-		for _, x := range c.Operations {
-			if x == v {
-				return true
-			}
-		}
-		return false
-	}
-	if s.Policies != nil {
-		for _, rule := range s.Policies.Approvals {
-			for _, op := range rule.Operations {
-				if !validOp(op) {
-					return fmt.Errorf("unknown approval operation %q", op)
-				}
-			}
-		}
-	}
 	if s.Bindings != nil {
 		for k, b := range s.Bindings.Capabilities {
 			if _, ok := s.Capabilities[k]; !ok {
@@ -468,7 +378,7 @@ func (s System) references() error {
 				}
 			}
 			for _, x := range a.Capabilities {
-				if !validOp(x) {
+				if _, ok := s.Capabilities[x]; !ok {
 					return fmt.Errorf("%s: unknown capability %q", k, x)
 				}
 			}

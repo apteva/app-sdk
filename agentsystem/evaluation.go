@@ -9,6 +9,18 @@ import (
 	"time"
 )
 
+const (
+	MemoryNone = "none"
+	MemoryCopy = "copy"
+	// DefaultPassRate accepts 2 of 3 runs, and requires the only one of 1.
+	DefaultPassRate = 66
+	// DefaultModelRepetitions is how often a model run repeats before approval.
+	DefaultModelRepetitions = 3
+)
+
+// RequiredPasses rounds up, so a single run must always pass.
+func RequiredPasses(runs, rate int) int { return (runs*rate + 99) / 100 }
+
 // Evaluation describes continuous checks against the deployed system.
 // Permission to incur model charges is local and never travels in a definition.
 type ScenarioSelector []string
@@ -50,7 +62,7 @@ type EvaluationAccess struct {
 }
 
 // QualityPolicy uses an existing model binding. A present evaluation policy
-// inherits project defaults. Omission preserves legacy scenario-only judging.
+// inherits project defaults.
 type QualityPolicy struct {
 	Enabled      *bool    `json:"enabled,omitempty" yaml:"enabled,omitempty"`
 	Model        string   `json:"model,omitempty" yaml:"model,omitempty"`
@@ -68,8 +80,12 @@ type Evaluation struct {
 	Repetitions int              `json:"repetitions,omitempty" yaml:"repetitions,omitempty"`
 	Mode        string           `json:"mode,omitempty" yaml:"mode,omitempty" enum:"scripted,simulated,sandbox"`
 	Thresholds  *Thresholds      `json:"thresholds,omitempty" yaml:"thresholds,omitempty"`
-	AppTriggers []string         `json:"app_triggers,omitempty" yaml:"app_triggers,omitempty"`
-	Architects  []string         `json:"architects,omitempty" yaml:"architects,omitempty"`
+	// Memory selects what model runs remember: nothing, or a frozen copy of the
+	// live agents' memory. Skills are always loaded.
+	Memory string `json:"memory,omitempty" yaml:"memory,omitempty" enum:"none,copy"`
+	// PassRate is the share of runs per scenario that must pass. Critical
+	// checks must pass in every run regardless.
+	PassRate *int `json:"pass_rate,omitempty" yaml:"pass_rate,omitempty" max:"100"`
 }
 type Thresholds struct {
 	MinimumScore    *int     `json:"minimum_score,omitempty" yaml:"minimum_score,omitempty" max:"100"`
@@ -77,23 +93,9 @@ type Thresholds struct {
 	MaximumDuration string   `json:"maximum_duration,omitempty" yaml:"maximum_duration,omitempty"`
 }
 
-// Normalize the legacy singleton in memory without rewriting version history.
-func (s System) EvaluationDefinitions() map[string]Evaluation {
-	if s.Evaluation == nil {
-		return s.Evaluations
-	}
-	p := *s.Evaluation
-	p.Architects = nil
-	p.AppTriggers = nil
-	if p.Name == "" {
-		p.Name = "Default evaluation"
-	}
-	return map[string]Evaluation{"default": p}
-}
+// EvaluationDefinitions returns the named evaluations of the project.
+func (s System) EvaluationDefinitions() map[string]Evaluation { return s.Evaluations }
 func (s System) AccessForEvaluations() EvaluationAccess {
-	if s.Evaluation != nil {
-		return EvaluationAccess{s.Evaluation.AppTriggers, s.Evaluation.Architects}
-	}
 	if s.EvaluationAccess != nil {
 		return *s.EvaluationAccess
 	}
@@ -124,6 +126,13 @@ func (p Evaluation) WithDefaults() Evaluation {
 		limits.MinimumScore = &score
 	}
 	p.Thresholds = &limits
+	if p.Memory == "" {
+		p.Memory = MemoryNone
+	}
+	if p.PassRate == nil {
+		rate := DefaultPassRate
+		p.PassRate = &rate
+	}
 	return p
 }
 
@@ -142,9 +151,10 @@ func (s System) validateQuality(p *QualityPolicy) error {
 	return nil
 }
 
-// ReviewPolicy resolves settings without changing the saved definition.
-func (s System) ReviewPolicy(p Evaluation) *QualityPolicy {
-	if p.Quality == nil || p.Mode == "scripted" || p.Mode == "" {
+// ReviewPolicy resolves settings without changing the saved definition. The
+// judge runs when the evaluation asks for it or the scenario has judge notes.
+func (s System) ReviewPolicy(p Evaluation, c Scenario) *QualityPolicy {
+	if p.Quality == nil && c.Judge == "" || p.Mode == "scripted" || p.Mode == "" {
 		return nil
 	}
 	minimum := 80
@@ -179,15 +189,9 @@ func (s System) validateEvaluation() error {
 	if err := s.validateQuality(s.Quality); err != nil {
 		return err
 	}
-	if s.Evaluation != nil && (s.EvaluationAccess != nil || len(s.Evaluations) > 0) {
-		return fmt.Errorf("migrate evaluation to evaluations.default first")
-	}
 	for id, item := range s.EvaluationDefinitions() {
 		if strings.TrimSpace(item.Name) == "" || len(item.Name) > 160 {
 			return fmt.Errorf("evaluation %s needs a name up to 160 bytes", id)
-		}
-		if len(item.Architects)+len(item.AppTriggers) > 0 {
-			return fmt.Errorf("use project evaluation_access for permissions")
 		}
 		p := item.WithDefaults()
 		if err := s.validateQuality(p.Quality); err != nil {
@@ -204,7 +208,7 @@ func (s System) validateEvaluation() error {
 		}
 		if !p.Archived {
 			keys := p.Scenarios.Resolve(s)
-			if len(keys)*p.Repetitions > 200 && s.Evaluation == nil {
+			if len(keys)*p.Repetitions > 200 {
 				return fmt.Errorf("at most 200 runs per evaluation")
 			}
 			for _, k := range keys {
