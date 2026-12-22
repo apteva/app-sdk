@@ -44,8 +44,12 @@ type Scope struct {
 	Group       string                `json:"group,omitempty" yaml:"group,omitempty"`
 	Substitutes map[string]Substitute `json:"substitutes,omitempty" yaml:"substitutes,omitempty"`
 }
+
+// Substitute stands in for an agent. It gives fixed replies, or takes the work
+// and never answers.
 type Substitute struct {
-	Replies []string `json:"replies" yaml:"replies"`
+	Replies []string `json:"replies,omitempty" yaml:"replies,omitempty"`
+	Silent  bool     `json:"silent,omitempty" yaml:"silent,omitempty"`
 }
 type ToolMock struct {
 	Set         map[string]any `json:"set,omitempty" yaml:"set,omitempty"`
@@ -91,7 +95,7 @@ type Observation struct {
 	Within     string `json:"within,omitempty" yaml:"within,omitempty"`
 	Agent      string `json:"agent,omitempty" yaml:"agent,omitempty"`
 	Tool       string `json:"tool,omitempty" yaml:"tool,omitempty"`
-	Action     string `json:"action,omitempty" yaml:"action,omitempty" enum:"receive,send,request,delegate,publish,reply,tool,approval,failed_tool"`
+	Action     string `json:"action,omitempty" yaml:"action,omitempty" enum:"receive,send,request,delegate,publish,reply,remind,notice,tool,approval,failed_tool"`
 }
 
 // ProbeCheck references evidence collected by an external fixture driver.
@@ -253,7 +257,7 @@ func (s System) ValidateScenario(c Scenario) error {
 			}
 		}
 		for id, sub := range c.Scope.Substitutes {
-			if !known(id) || len(sub.Replies) == 0 {
+			if !known(id) || (len(sub.Replies) == 0) != sub.Silent {
 				return fmt.Errorf("invalid substitute %s", id)
 			}
 		}
@@ -359,7 +363,7 @@ func (s System) ValidateScenario(c Scenario) error {
 			return fmt.Errorf("driver supports only probes and tool checks")
 		}
 		if x := a.Observed; x != nil {
-			if !slices.Contains([]string{"receive", "send", "request", "delegate", "publish", "reply", "tool", "approval", "failed_tool"}, x.Action) || x.AfterInput < 1 || x.AfterInput > len(c.Timeline)+1 || x.Agent != "" && !known(x.Agent) {
+			if !slices.Contains([]string{"receive", "send", "request", "delegate", "publish", "reply", "remind", "notice", "tool", "approval", "failed_tool"}, x.Action) || x.AfterInput < 1 || x.AfterInput > len(c.Timeline)+1 || x.Agent != "" && !known(x.Agent) {
 				return fmt.Errorf("invalid observation")
 			}
 			if x.Tool != "" && !slices.Contains([]string{"tool", "approval", "failed_tool"}, x.Action) {

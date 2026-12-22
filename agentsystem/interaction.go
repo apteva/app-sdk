@@ -11,6 +11,15 @@ import (
 // Decode the event data into Interaction. Messages and steps are private.
 const InteractionTopic = "system.interaction"
 
+// Server adds these to a trace when a request or delegation gets no answer: one
+// reminder to the recipient, then one notice to the requester. Participants
+// cannot send them. The exchange stays StatusUnanswered until a late reply.
+const (
+	ActionRemind     = "remind"
+	ActionNotice     = "notice"
+	StatusUnanswered = "unanswered"
+)
+
 // Input never carries a sender, project, thread, execution or trace identity.
 // Those are derived from the authenticated caller and the parent interaction.
 type Input struct {

@@ -41,6 +41,12 @@ Use `Scenario.Input` for the first stimulus and `Scenario.Timeline` for subseque
 
 `ScriptStep.AfterInput` and `Observation.AfterInput` count from one. `SimulationRun.Inputs` records the simulated times and interaction IDs. Read the corresponding trace for delivery details. `OneWay` removes the reply requirement. A simulated human decision consumes a pending request and never grants real tool access.
 
+### Unanswered handoffs
+
+The server follows every `request` and `delegate` between agents. When the recipient ends its turn without an answer, the server sends it one `remind` message. If it still does not answer, or it stopped or failed, the requester gets one `notice` and the exchange becomes `StatusUnanswered`. A late reply still completes it. An agent that waits for its own teammate is left alone. Only the server sends these two actions.
+
+A simulation follows the same rules and fails when a teammate stays silent. Set `Substitute.Silent` to test how an agent handles a teammate that never answers. Use an `Observation` with action `remind` or `notice` to check for the message. Its `Agent` is the one that received it.
+
 ### Tools
 
 A simulated agent sees the names, descriptions and parameters of its live tools. The server checks arguments against them. A call without a mock fails the run, so a missing mock never looks like a wrong decision. `ToolMock.Responses` answers one tool in several ways, chosen by `Match`. `Pair` checks text with `Contains`, `Equals`, `StartsWith` or `NotContains`, and `ToolCheck.With` checks arguments. `SimulationRun.Outdated` names tools that changed after the run. In a sandbox, apps run as private copies while connections keep answering from mocks. No run uses a real credential.
