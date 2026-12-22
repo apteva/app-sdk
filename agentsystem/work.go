@@ -115,6 +115,14 @@ func (c Client) Budgets(ctx context.Context, p string) (v Budgets, e error) {
 	e = c.call(ctx, p, "/budgets", nil, &v)
 	return
 }
+func (c Client) Schedules(ctx context.Context, p string) (v Schedules, e error) {
+	e = c.call(ctx, p, "/schedules", nil, &v)
+	return
+}
+func (c Client) RunTrigger(ctx context.Context, p string, in RunTrigger) (v Interaction, e error) {
+	e = c.call(ctx, p, "/schedules", in, &v)
+	return
+}
 func (c Client) Answer(ctx context.Context, p string, in Answer) (v Interaction, e error) {
 	e = c.call(ctx, p, "/requests", in, &v)
 	return

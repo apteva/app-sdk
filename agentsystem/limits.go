@@ -73,12 +73,19 @@ func (b *Budget) String() string {
 }
 
 // Trigger only says when an agent gets a message. It never changes how often
-// the agent looks around by itself.
+// the agent looks around by itself. An event trigger has a capability and
+// events, a time trigger has a schedule and a message.
 type Trigger struct {
 	Agent string `json:"agent" yaml:"agent"`
+	// Schedule sends Message at fixed times. It needs no app.
+	Schedule *Schedule `json:"schedule,omitempty" yaml:"schedule,omitempty"`
+	Message  string    `json:"message,omitempty" yaml:"message,omitempty"`
+	// Title makes each message of a schedule a work item. A time is skipped
+	// while the work item of the time before is still open.
+	Title string `json:"title,omitempty" yaml:"title,omitempty"`
 	// Capability is the app or connection that reports the event.
-	Capability  string   `json:"capability" yaml:"capability"`
-	Events      []string `json:"events" yaml:"events"`
+	Capability  string   `json:"capability,omitempty" yaml:"capability,omitempty"`
+	Events      []string `json:"events,omitempty" yaml:"events,omitempty"`
 	Description string   `json:"description,omitempty" yaml:"description,omitempty"`
 	// Match limits the trigger to events with these values.
 	Match  map[string]any `json:"match,omitempty" yaml:"match,omitempty"`
@@ -86,6 +93,18 @@ type Trigger struct {
 }
 
 func (s System) validateTrigger(t Trigger) error {
+	if t.Schedule != nil {
+		if t.Capability != "" || len(t.Events)+len(t.Match) > 0 {
+			return errors.New("use a schedule or events, not both")
+		}
+		if strings.TrimSpace(t.Message) == "" || len(t.Message) > 8192 || len(t.Title) > 200 {
+			return errors.New("a schedule needs a message of up to 8192 characters and a title of up to 200")
+		}
+		return t.Schedule.Validate()
+	}
+	if t.Message != "" || t.Title != "" {
+		return errors.New("a message and title belong to a schedule")
+	}
 	if len(t.Events) == 0 || len(t.Events) > 64 {
 		return errors.New("list 1 to 64 events")
 	}

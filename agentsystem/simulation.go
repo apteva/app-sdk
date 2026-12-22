@@ -44,6 +44,8 @@ type InputReceipt struct {
 	Source      string `json:"source,omitempty"`
 	Time        string `json:"time"`
 	Interaction string `json:"interaction"`
+	// Skipped says why a time trigger sent no message.
+	Skipped string `json:"skipped,omitempty"`
 }
 
 // RunMemory states what the simulated agents could remember. Contents are

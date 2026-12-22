@@ -37,8 +37,8 @@ func TestWorkRulesTriggersAndBudgets(t *testing.T) {
 			t.Error("accepted", x)
 		}
 	}
-	if !s.CanInitiate("lead", "request", Owner) || s.CanInitiate("lead", "delegate", Owner) || s.CanInitiate("lead", "send", Owner) {
-		t.Fatal("the owner only takes requests")
+	if !s.CanInitiate("lead", "request", Owner) || s.CanInitiate("lead", "delegate", Owner) || !s.CanInitiate("lead", "send", Owner) {
+		t.Fatal("the owner takes messages and requests, never work")
 	}
 	base := Scenario{Input: ScenarioInput{Agent: "lead", Message: "Go"}, Expect: []Expectation{{Work: &WorkCheck{Owner: "desk", Status: "done"}}}}
 	if err := s.ValidateScenario(base); err != nil {
