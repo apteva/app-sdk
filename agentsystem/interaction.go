@@ -18,6 +18,7 @@ const (
 	ActionRemind     = "remind"
 	ActionNotice     = "notice"
 	StatusUnanswered = "unanswered"
+	StatusCancelled  = "cancelled"
 )
 
 // Input never carries a sender, project, thread, execution or trace identity.
@@ -32,8 +33,29 @@ type Input struct {
 	Group     string `json:"group,omitempty"`
 	Parent    string `json:"parent_id,omitempty"`
 	Outcome   string `json:"outcome,omitempty"`
+	// Title and Due make a delegation or an external input a work item. A
+	// delegation always is one.
+	Title string `json:"title,omitempty"`
+	Due   string `json:"due,omitempty"`
+	// Choices are the suggested answers of a request to Owner.
+	Choices []string `json:"choices,omitempty"`
+}
+
+// Approval is one exact tool call that waits for the owner. The approval is
+// valid once and only for the same arguments.
+type Approval struct {
+	Capability string         `json:"capability"`
+	Tool       string         `json:"tool"`
+	Arguments  map[string]any `json:"arguments,omitempty"`
 }
 type Interaction struct {
+	Title    string    `json:"title,omitempty"`
+	Due      string    `json:"due,omitempty"`
+	Choices  []string  `json:"choices,omitempty"`
+	Approval *Approval `json:"approval,omitempty"`
+	// Decision is approve or reject, on the reply to an approval.
+	Decision string `json:"decision,omitempty"`
+
 	SimulationID string `json:"simulation_id,omitempty"`
 	ID           string `json:"id"`
 	TraceID      string `json:"trace_id"`

@@ -119,6 +119,10 @@ type Check struct {
 	Detail   string `json:"detail,omitempty" yaml:"detail,omitempty"`
 }
 type SimulationTool struct {
+	// Blocked is set when the call never ran: "denied" by a rule, or "approval"
+	// when the owner has to decide first.
+	Blocked string `json:"blocked,omitempty" yaml:"blocked,omitempty"`
+
 	Agent       string `json:"agent" yaml:"agent"`
 	Name        string `json:"name" yaml:"name"`
 	Time        string `json:"time" yaml:"time"`

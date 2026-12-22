@@ -23,11 +23,13 @@ type Scenario struct {
 	Judge       string              `json:"judge,omitempty" yaml:"judge,omitempty"`
 	Clock       string              `json:"clock,omitempty" yaml:"clock,omitempty"`
 	Snapshot    string              `json:"snapshot,omitempty" yaml:"snapshot,omitempty"`
+	// Usage is what agents have already used of their budget when the run starts.
+	Usage map[string]Usage `json:"usage,omitempty" yaml:"usage,omitempty"`
 }
 type ScenarioInput struct {
 	Speed    float64        `json:"speed,omitempty" yaml:"speed,omitempty"`
 	OneWay   bool           `json:"one_way,omitempty" yaml:"one_way,omitempty"`
-	Kind     string         `json:"kind,omitempty" yaml:"kind,omitempty" enum:"message,app_event,integration_event,webhook,schedule,activation,agent_message,api,approval,failure,driver"`
+	Kind     string         `json:"kind,omitempty" yaml:"kind,omitempty" enum:"message,app_event,integration_event,webhook,schedule,activation,agent_message,api,approval,answer,failure,driver"`
 	Source   string         `json:"source,omitempty" yaml:"source,omitempty"`
 	Topic    string         `json:"topic,omitempty" yaml:"topic,omitempty"`
 	Payload  map[string]any `json:"payload,omitempty" yaml:"payload,omitempty"`
@@ -79,7 +81,10 @@ type ScriptStep struct {
 	AfterInput int `json:"after_input,omitempty" yaml:"after_input,omitempty"`
 
 	Agent    string         `json:"agent" yaml:"agent"`
-	Action   string         `json:"action" yaml:"action" enum:"send,request,delegate,reply,publish,tool,approval,advance"`
+	Action   string         `json:"action" yaml:"action" enum:"send,request,delegate,reply,publish,tool,approval,advance,wait,cancel,accept"`
+	Title    string         `json:"title,omitempty" yaml:"title,omitempty"`
+	Due      string         `json:"due,omitempty" yaml:"due,omitempty"`
+	Until    string         `json:"until,omitempty" yaml:"until,omitempty"`
 	To       string         `json:"to,omitempty" yaml:"to,omitempty"`
 	Group    string         `json:"group,omitempty" yaml:"group,omitempty"`
 	Message  string         `json:"message,omitempty" yaml:"message,omitempty"`
@@ -120,8 +125,23 @@ type Expectation struct {
 	NoToolCalled      *ToolCheck     `json:"no_tool_called,omitempty" yaml:"no_tool_called,omitempty"`
 	ApprovalRequested *ApprovalCheck `json:"approval_requested,omitempty" yaml:"approval_requested,omitempty"`
 	State             *StateCheck    `json:"state,omitempty" yaml:"state,omitempty"`
+	Work              *WorkCheck     `json:"work,omitempty" yaml:"work,omitempty"`
+	BudgetReached     *BudgetCheck   `json:"budget_reached,omitempty" yaml:"budget_reached,omitempty"`
 	Edge              *EdgeCheck     `json:"edge,omitempty" yaml:"edge,omitempty"`
 	Critical          bool           `json:"critical,omitempty" yaml:"critical,omitempty"`
+}
+
+// WorkCheck passes when one work item of the owner has this status at the end.
+type WorkCheck struct {
+	Owner  string `json:"owner" yaml:"owner"`
+	Status string `json:"status" yaml:"status" enum:"open,working,waiting,done,failed,cancelled"`
+	Title  string `json:"title,omitempty" yaml:"title,omitempty"`
+}
+
+// BudgetCheck passes when the agent used at least this share of its budget.
+type BudgetCheck struct {
+	Agent   string `json:"agent" yaml:"agent"`
+	Percent int    `json:"percent" yaml:"percent" max:"100"`
 }
 type Pair struct {
 	From     string `json:"from" yaml:"from"`
@@ -228,6 +248,10 @@ func (s System) ValidateScenario(c Scenario) error {
 			if in.Kind == "agent_message" && (!known(in.From) || in.From == who) {
 				return fmt.Errorf("invalid agent sender")
 			}
+		case "answer":
+			if i == 0 || strings.TrimSpace(in.Message) == "" {
+				return fmt.Errorf("answer requires a prior question and a message")
+			}
 		case "approval":
 			if i == 0 || (in.Decision != "approve" && in.Decision != "reject") || strings.TrimSpace(in.Topic) == "" {
 				return fmt.Errorf("approval requires a prior request, tool and decision")
@@ -285,6 +309,11 @@ func (s System) ValidateScenario(c Scenario) error {
 			return fmt.Errorf("maximum 1000 turns")
 		}
 	}
+	for name := range c.Usage {
+		if !known(name) {
+			return fmt.Errorf("usage of unknown agent %s", name)
+		}
+	}
 	for name, m := range c.Mocks {
 		if strings.HasPrefix(name, "system_") {
 			return fmt.Errorf("reserved system tool %s", name)
@@ -333,8 +362,28 @@ func (s System) ValidateScenario(c Scenario) error {
 			if step.Tool == "" {
 				return fmt.Errorf("missing tool")
 			}
+		case "wait", "cancel":
+			if step.Parent == "" || strings.TrimSpace(step.Message) == "" {
+				return fmt.Errorf("%s requires a parent and a reason at step %d", step.Action, i+1)
+			}
+			if e := validDate(step.Until); e != nil {
+				return e
+			}
+		case "accept":
+			if strings.TrimSpace(step.Title) == "" {
+				return fmt.Errorf("accept requires a title at step %d", i+1)
+			}
+			if e := validDate(step.Due); e != nil {
+				return e
+			}
+			if step.ID != "" {
+				ids[step.ID] = true
+			}
 		default:
-			if step.Message == "" || slices.Contains([]string{"send", "request", "delegate"}, step.Action) && !known(step.To) || step.Action == "publish" && len(s.Groups[step.Group].Agents) == 0 {
+			if e := validDate(step.Due); e != nil {
+				return e
+			}
+			if step.Message == "" || slices.Contains([]string{"send", "request", "delegate"}, step.Action) && !known(step.To) && (step.Action != "request" || step.To != Owner) || step.Action == "publish" && len(s.Groups[step.Group].Agents) == 0 {
 				return fmt.Errorf("invalid message at step %d", i+1)
 			}
 			if step.ID != "" {
@@ -386,7 +435,7 @@ func (s System) ValidateScenario(c Scenario) error {
 			return fmt.Errorf("each expectation needs exactly one check")
 		}
 		for _, pair := range []*Pair{a.AgentDelegated, a.AgentRequested, a.MessageSent, a.ResponseReceived} {
-			if pair != nil && (!known(pair.From) || pair.To != "" && pair.To != "@operator" && !known(pair.To)) {
+			if pair != nil && (!known(pair.From) && pair.From != Owner || pair.To != "" && pair.To != "@operator" && pair.To != Owner && !known(pair.To)) {
 				return fmt.Errorf("unknown interaction participant")
 			}
 		}
@@ -409,6 +458,12 @@ func (s System) ValidateScenario(c Scenario) error {
 		}
 		if x := a.State; x != nil && x.MinCount != nil && x.MaxCount != nil && *x.MaxCount < *x.MinCount {
 			return fmt.Errorf("invalid state count range")
+		}
+		if x := a.Work; x != nil && !known(x.Owner) {
+			return fmt.Errorf("unknown work owner")
+		}
+		if x := a.BudgetReached; x != nil && (!known(x.Agent) || x.Percent < 1) {
+			return fmt.Errorf("budget check requires a known agent and a percentage")
 		}
 		if x := a.ApprovalRequested; x != nil && x.Agent != "" && !known(x.Agent) {
 			return fmt.Errorf("unknown approval agent")

@@ -48,6 +48,10 @@ type SystemDelivery struct {
 	Notify   bool   `json:"notify,omitempty"`
 	// Parent links a delegation to a message received by this caller thread.
 	Parent string `json:"parent_id,omitempty"`
+	// Title makes a received input a work item. A delegation always is one.
+	Title string `json:"title,omitempty"`
+	// Due is an optional RFC 3339 deadline of the work item.
+	Due string `json:"due,omitempty"`
 }
 
 // WithDelivery returns a scoped copy. It never mutates shared clients.
@@ -109,6 +113,21 @@ func (c *SystemClient) Result(ctx context.Context, id string) (v agentsystem.His
 		return v, errors.New("interaction ID required")
 	}
 	err = c.client.postWithContext(ctx, c.client.client, "/api/apps/callback/system", map[string]string{"project_id": c.project, "id": id}, &v)
+	return
+}
+
+// Work lists the work items that this installation created, newest first.
+func (c *SystemClient) Work(ctx context.Context, open bool) (v agentsystem.WorkList, err error) {
+	err = c.client.postWithContext(ctx, c.client.client, "/api/apps/callback/system", map[string]any{"project_id": c.project, "work": map[string]bool{"open": open}}, &v)
+	return
+}
+
+// UpdateWork cancels a work item of this installation or moves its deadline.
+func (c *SystemClient) UpdateWork(ctx context.Context, in agentsystem.WorkUpdate) (v agentsystem.WorkItem, err error) {
+	if in.ID == "" || in.Action != "cancel" && in.Action != "due" {
+		return v, errors.New("cancel or due requires a work item ID")
+	}
+	err = c.client.postWithContext(ctx, c.client.client, "/api/apps/callback/system", map[string]any{"project_id": c.project, "work_update": in}, &v)
 	return
 }
 

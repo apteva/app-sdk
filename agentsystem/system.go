@@ -38,13 +38,26 @@ type System struct {
 	Capabilities map[string]Capability `json:"capabilities,omitempty" yaml:"capabilities,omitempty"`
 	Policies     *Policies             `json:"policies,omitempty" yaml:"policies,omitempty"`
 	Bindings     *Bindings             `json:"bindings,omitempty" yaml:"bindings,omitempty"`
+	// Triggers start an agent when an app or connection reports an event. A
+	// definition without this field keeps the triggers a project already has.
+	Triggers map[string]Trigger `json:"triggers,omitempty" yaml:"triggers,omitempty"`
 }
+
+// PermissionSet is the policy of one agent on one capability. Rules win over
+// the default, and deny wins over ask, which wins over allow. A default of ask
+// leaves tools that only read alone.
 type PermissionSet struct {
-	Default string           `json:"default" yaml:"default" enum:"allow,deny"`
+	Default string           `json:"default" yaml:"default" enum:"allow,ask,deny"`
 	Rules   []PermissionRule `json:"rules,omitempty" yaml:"rules,omitempty"`
 }
+
+// PermissionTool is the built-in permission that names tools directly. Its
+// resource is a tool name, where * matches any text.
+const PermissionTool = "tool"
+
+// PermissionRule with effect ask holds a call back until the owner approves it.
 type PermissionRule struct {
-	Effect     string `json:"effect" yaml:"effect" enum:"allow,deny"`
+	Effect     string `json:"effect" yaml:"effect" enum:"allow,ask,deny"`
 	Permission string `json:"permission" yaml:"permission"`
 	Resource   string `json:"resource" yaml:"resource"`
 }
@@ -62,6 +75,7 @@ type Agent struct {
 	Capabilities  []string       `json:"capabilities,omitempty" yaml:"capabilities,omitempty"`
 	Communication *Communication `json:"communication,omitempty" yaml:"communication,omitempty"`
 	Creation      *Creation      `json:"creation,omitempty" yaml:"creation,omitempty"`
+	Budget        *Budget        `json:"budget,omitempty" yaml:"budget,omitempty"`
 }
 type Reasoning struct {
 	Effort string `json:"effort" yaml:"effort" enum:"auto,none,minimal,low,medium,high,xhigh,max,ultra,persistent"`
@@ -106,6 +120,8 @@ type Policies struct {
 	Communication    string `json:"communication,omitempty" yaml:"communication,omitempty" enum:"deny,allow"`
 	MaxAgents        *int   `json:"max_agents,omitempty" yaml:"max_agents,omitempty"`
 	MaxCreationDepth *int   `json:"max_creation_depth,omitempty" yaml:"max_creation_depth,omitempty"`
+	// Budget covers all agents of the project together.
+	Budget *Budget `json:"budget,omitempty" yaml:"budget,omitempty"`
 }
 
 func (s System) YAML() (string, error) { b, e := yaml.Marshal(s); return string(b), e }
@@ -341,6 +357,19 @@ func (s System) references() error {
 			return e
 		}
 	}
+	if s.Policies != nil {
+		if e := s.Policies.Budget.validate(); e != nil {
+			return fmt.Errorf("policies: %w", e)
+		}
+	}
+	for k, x := range s.Triggers {
+		if e := targets("triggers."+k, x.Agent); e != nil {
+			return e
+		}
+		if e := s.validateTrigger(x); e != nil {
+			return fmt.Errorf("triggers.%s: %w", k, e)
+		}
+	}
 	for k, x := range s.Interfaces {
 		if e := targets("interfaces."+k, x.Agent); e != nil {
 			return e
@@ -371,6 +400,9 @@ func (s System) references() error {
 			}
 			if a.Model != "" && !key.MatchString(a.Model) {
 				return fmt.Errorf("%s: invalid model alias", k)
+			}
+			if e := a.Budget.validate(); e != nil {
+				return fmt.Errorf("%s: %w", k, e)
 			}
 			for name := range a.Permissions {
 				if !slices.Contains(a.Capabilities, name) {
