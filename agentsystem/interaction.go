@@ -43,6 +43,8 @@ type Input struct {
 	// Files are references of files that the sending agent can read. The
 	// recipient gets access to exactly these files.
 	Files []string `json:"files,omitempty"`
+	// Data goes with a reply. It has to fit the result schema of the agent.
+	Data map[string]any `json:"data,omitempty"`
 }
 
 // File describes a file that goes with a message. Ref is an identifier, not an
@@ -75,6 +77,8 @@ type Interaction struct {
 	Choices  []string  `json:"choices,omitempty"`
 	Approval *Approval `json:"approval,omitempty"`
 	Files    []File    `json:"files,omitempty"`
+	// Data is the structured part of a reply.
+	Data map[string]any `json:"data,omitempty"`
 	// Decision is approve or reject, on the reply to an approval.
 	Decision string `json:"decision,omitempty"`
 	// Choice is the suggested answer that the owner chose, on the reply to a

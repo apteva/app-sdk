@@ -64,6 +64,8 @@ type Scope struct {
 type Substitute struct {
 	Replies []string `json:"replies,omitempty" yaml:"replies,omitempty"`
 	Silent  bool     `json:"silent,omitempty" yaml:"silent,omitempty"`
+	// Data goes with every reply, for an agent with a result schema.
+	Data map[string]any `json:"data,omitempty" yaml:"data,omitempty"`
 }
 type ToolMock struct {
 	Set         map[string]any `json:"set,omitempty" yaml:"set,omitempty"`
@@ -107,6 +109,8 @@ type ScriptStep struct {
 	ID       string         `json:"id,omitempty" yaml:"id,omitempty"`
 	Duration string         `json:"duration,omitempty" yaml:"duration,omitempty"`
 	Files    []ScenarioFile `json:"files,omitempty" yaml:"files,omitempty"`
+	// Data goes with a reply, for an agent with a result schema.
+	Data map[string]any `json:"data,omitempty" yaml:"data,omitempty"`
 }
 type Observation struct {
 	AfterInput int    `json:"after_input,omitempty" yaml:"after_input,omitempty"`

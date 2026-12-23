@@ -43,6 +43,8 @@ type WorkItem struct {
 	// Problem is a warning, such as a missing answer. It is not a status.
 	Problem string `json:"problem,omitempty"`
 	Result  string `json:"result,omitempty"`
+	// Data is the structured part of the result.
+	Data map[string]any `json:"data,omitempty"`
 	// Files came with the work, ResultFiles with its result.
 	Files       []File `json:"files,omitempty"`
 	ResultFiles []File `json:"result_files,omitempty"`

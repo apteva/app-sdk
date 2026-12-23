@@ -76,6 +76,9 @@ type Agent struct {
 	Communication *Communication `json:"communication,omitempty" yaml:"communication,omitempty"`
 	Creation      *Creation      `json:"creation,omitempty" yaml:"creation,omitempty"`
 	Budget        *Budget        `json:"budget,omitempty" yaml:"budget,omitempty"`
+	// Result is the JSON Schema of the data that finished work of this agent
+	// must carry. The Server refuses other data and tells the agent why.
+	Result map[string]any `json:"result,omitempty" yaml:"result,omitempty"`
 }
 type Reasoning struct {
 	Effort string `json:"effort" yaml:"effort" enum:"auto,none,minimal,low,medium,high,xhigh,max,ultra,persistent"`
@@ -316,6 +319,9 @@ func (s System) Resolve(id string) Agent {
 	if a.Reasoning == nil {
 		a.Reasoning = t.Reasoning
 	}
+	if a.Result == nil {
+		a.Result = t.Result
+	}
 	return a
 }
 func (s System) Validate() error {
@@ -402,6 +408,9 @@ func (s System) references() error {
 				return fmt.Errorf("%s: invalid model alias", k)
 			}
 			if e := a.Budget.validate(); e != nil {
+				return fmt.Errorf("%s: %w", k, e)
+			}
+			if e := validateResult(a.Result); e != nil {
 				return fmt.Errorf("%s: %w", k, e)
 			}
 			for name := range a.Permissions {
