@@ -1249,7 +1249,9 @@
               "platform.runtimes.observe",
               "platform.templates.read",
               "platform.contributions.read",
-              "platform.principals.assert"
+              "platform.principals.assert",
+              "platform.owner.ask",
+              "platform.owner.inbox"
             ]
           },
           "type": [

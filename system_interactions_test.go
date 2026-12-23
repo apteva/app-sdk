@@ -98,3 +98,52 @@ func TestAppSystemAPI(t *testing.T) {
 		t.Fatal(e, h)
 	}
 }
+
+func TestAppOwnerAPI(t *testing.T) {
+	var got map[string]any
+	var session string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/apps/callback/system/owner" {
+			t.Errorf("path %s", r.URL.Path)
+		}
+		got, session = nil, r.Header.Get("X-Apteva-User-Session")
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Error(err)
+		}
+		w.Write([]byte(`{"id":"q","requests":[{"id":"q"}],"messages":[]}`))
+	}))
+	defer server.Close()
+	ctx := &AppCtx{platform: newHTTPPlatformClient(server.URL, "app-token")}
+	ctx = ctx.WithProject("project-a")
+	api := ctx.SystemAPI()
+	x, err := api.WithDelivery(SystemDelivery{Notify: true}).Ask(t.Context(), "transfer-1", "Send?", "Approve", "Reject")
+	ask, _ := got["ask"].(map[string]any)
+	if err != nil || x.ID != "q" || got["project_id"] != "project-a" || ask["key"] != "transfer-1" || ask["message"] != "Send?" || ask["notify"] != true || len(ask["choices"].([]any)) != 2 {
+		t.Fatal(err, x, got)
+	}
+	if err = api.Withdraw(t.Context(), "q", "Decided in the app"); err != nil || got["withdraw"].(map[string]any)["reason"] != "Decided in the app" {
+		t.Fatal(err, got)
+	}
+	if v, err := api.OwnerInbox(t.Context()); err != nil || len(v.Requests) != 1 || got["inbox"] != true {
+		t.Fatal(err, v, got)
+	}
+	got = nil
+	if _, err = api.AnswerOwnerRequest(t.Context(), agentsystem.Answer{ID: "q", Message: "Yes"}); err == nil || got != nil {
+		t.Fatal("an app answered by itself")
+	}
+	r := httptest.NewRequest("POST", "/answer", nil)
+	r.AddCookie(&http.Cookie{Name: "session", Value: "owner"})
+	if _, err = ctx.WithUserSession(r).SystemAPI().AnswerOwnerRequest(t.Context(), agentsystem.Answer{ID: "q", Message: "Yes"}); err != nil || session != "owner" || got["answer"].(map[string]any)["message"] != "Yes" {
+		t.Fatal(err, session, got)
+	}
+	got = nil
+	if _, err = api.Ask(t.Context(), "", "x"); err == nil {
+		t.Fatal("no key")
+	}
+	if _, err = api.WithDelivery(SystemDelivery{Title: "x"}).Ask(t.Context(), "k", "x"); err == nil {
+		t.Fatal("a question is not work")
+	}
+	if err = api.Withdraw(t.Context(), "q", " "); err == nil || got != nil {
+		t.Fatal("invalid input was sent", got)
+	}
+}

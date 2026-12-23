@@ -41,27 +41,48 @@ type WorkItem struct {
 	Due     string `json:"due,omitempty"`
 	Overdue bool   `json:"overdue,omitempty"`
 	// Problem is a warning, such as a missing answer. It is not a status.
-	Problem   string `json:"problem,omitempty"`
-	Result    string `json:"result,omitempty"`
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at"`
+	Problem string `json:"problem,omitempty"`
+	Result  string `json:"result,omitempty"`
+	// Files came with the work, ResultFiles with its result.
+	Files       []File `json:"files,omitempty"`
+	ResultFiles []File `json:"result_files,omitempty"`
+	// Progress holds the latest updates, oldest first.
+	Progress  []Progress `json:"progress,omitempty"`
+	CreatedAt string     `json:"created_at"`
+	UpdatedAt string     `json:"updated_at"`
 }
+
+// MaxProgress is the number of updates that a work item keeps.
+const MaxProgress = 20
+
+// Progress is one short update on open work. Total is zero when the work has
+// no countable steps.
+type Progress struct {
+	Message   string `json:"message,omitempty"`
+	Done      int    `json:"done,omitempty"`
+	Total     int    `json:"total,omitempty"`
+	CreatedAt string `json:"created_at"`
+}
+
 type WorkList struct {
 	Items []WorkItem `json:"items"`
 	Next  string     `json:"next,omitempty"`
 }
 
 // WorkUpdate changes one open work item. The owner may wait or resume. The
-// requester may cancel or move the deadline. Reason is required to wait or
-// cancel. An agent accepts work that it agreed to in a conversation. That
+// requester may cancel or move the deadline. The owner, and an app for the work
+// that it created, may report progress. Reason is required to wait or cancel,
+// and is the text of a progress update. Done and Total count its steps. An agent accepts work that it agreed to in a conversation. That
 // needs a title and no ID.
 type WorkUpdate struct {
 	ID     string `json:"id,omitempty"`
-	Action string `json:"action" enum:"accept,wait,resume,cancel,due"`
+	Action string `json:"action" enum:"accept,wait,resume,cancel,due,progress"`
 	Title  string `json:"title,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	Until  string `json:"until,omitempty"`
 	Due    string `json:"due,omitempty"`
+	Done   int    `json:"done,omitempty"`
+	Total  int    `json:"total,omitempty"`
 }
 
 // Answer is what the owner says to one request.
@@ -74,6 +95,13 @@ type Answer struct {
 // Requests lists what waits for the owner.
 type Requests struct {
 	Requests []Interaction `json:"requests"`
+}
+
+// OwnerInbox is what an inbox shows to the owner: open questions, oldest first,
+// and the latest messages that need no answer, newest first.
+type OwnerInbox struct {
+	Requests []Interaction `json:"requests"`
+	Messages []Interaction `json:"messages"`
 }
 
 // BudgetStatus is the live use of one budget. Agent is empty for the project.
