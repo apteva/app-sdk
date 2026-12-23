@@ -5,8 +5,8 @@ import (
 	"slices"
 )
 
-// Owner is the project owner as a recipient of requests. An agent asks a
-// question, or the Server asks to approve a tool call. Owner is never a sender
+// Owner is the project owner as a recipient. An agent tells the owner something
+// or asks a question, or the Server asks to approve a tool call. Owner is never a sender
 // that an agent or app can claim.
 const Owner = "@owner"
 
@@ -33,9 +33,9 @@ func (s System) CanInitiate(from, action, to string) bool {
 	if !ok || from == to {
 		return false
 	}
-	// Every agent may ask the owner. It grants no authority over anyone.
+	// Every agent may tell or ask the owner. It grants no authority over anyone.
 	if to == Owner {
-		return action == "request"
+		return action == "request" || action == "send"
 	}
 	if _, ok := s.Agents[to]; !ok {
 		return false

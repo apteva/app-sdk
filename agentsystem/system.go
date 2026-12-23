@@ -38,7 +38,7 @@ type System struct {
 	Capabilities map[string]Capability `json:"capabilities,omitempty" yaml:"capabilities,omitempty"`
 	Policies     *Policies             `json:"policies,omitempty" yaml:"policies,omitempty"`
 	Bindings     *Bindings             `json:"bindings,omitempty" yaml:"bindings,omitempty"`
-	// Triggers start an agent when an app or connection reports an event. A
+	// Triggers start an agent at set times, or when an app or connection reports an event. A
 	// definition without this field keeps the triggers a project already has.
 	Triggers map[string]Trigger `json:"triggers,omitempty" yaml:"triggers,omitempty"`
 }

@@ -264,6 +264,13 @@ func (s System) ValidateScenario(c Scenario) error {
 			if strings.TrimSpace(in.Topic) == "" {
 				return fmt.Errorf("input %d requires an operation or trigger name", i+1)
 			}
+			// The topic of a schedule input can name a time trigger of the
+			// definition. Its message then arrives as it does live.
+			if t, ok := s.Triggers[in.Topic]; ok && in.Kind == "schedule" {
+				if t.Schedule == nil || t.Agent != who || in.Message != "" || in.OneWay {
+					return fmt.Errorf("input %d: trigger %s must have a schedule, go to the same agent and bring its own message", i+1, in.Topic)
+				}
+			}
 		default:
 			return fmt.Errorf("unknown input kind")
 		}
@@ -383,7 +390,7 @@ func (s System) ValidateScenario(c Scenario) error {
 			if e := validDate(step.Due); e != nil {
 				return e
 			}
-			if step.Message == "" || slices.Contains([]string{"send", "request", "delegate"}, step.Action) && !known(step.To) && (step.Action != "request" || step.To != Owner) || step.Action == "publish" && len(s.Groups[step.Group].Agents) == 0 {
+			if step.Message == "" || slices.Contains([]string{"send", "request", "delegate"}, step.Action) && !known(step.To) && (step.To != Owner || step.Action == "delegate") || step.Action == "publish" && len(s.Groups[step.Group].Agents) == 0 {
 				return fmt.Errorf("invalid message at step %d", i+1)
 			}
 			if step.ID != "" {
@@ -435,7 +442,7 @@ func (s System) ValidateScenario(c Scenario) error {
 			return fmt.Errorf("each expectation needs exactly one check")
 		}
 		for _, pair := range []*Pair{a.AgentDelegated, a.AgentRequested, a.MessageSent, a.ResponseReceived} {
-			if pair != nil && (!known(pair.From) && pair.From != Owner || pair.To != "" && pair.To != "@operator" && pair.To != Owner && !known(pair.To)) {
+			if pair != nil && (!known(pair.From) && pair.From != Owner || pair.To != "" && pair.To != "@operator" && pair.To != Owner && pair.To != Scheduler && !known(pair.To)) {
 				return fmt.Errorf("unknown interaction participant")
 			}
 		}

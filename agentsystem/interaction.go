@@ -56,6 +56,9 @@ type Interaction struct {
 	// Decision is approve or reject, on the reply to an approval.
 	Decision string `json:"decision,omitempty"`
 
+	// Trigger is the time trigger that sent this message.
+	Trigger string `json:"trigger,omitempty"`
+
 	SimulationID string `json:"simulation_id,omitempty"`
 	ID           string `json:"id"`
 	TraceID      string `json:"trace_id"`
