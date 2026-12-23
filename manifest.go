@@ -1144,6 +1144,11 @@ const (
 	// users, such as an API gateway; the target decides whether to accept
 	// subjects asserted by that app.
 	PermPrincipalsAssert Permission = "platform.principals.assert"
+	// PermOwnerAsk lets an app ask the project owner a question.
+	PermOwnerAsk Permission = "platform.owner.ask"
+	// PermOwnerInbox lets an app show every question and message to the project
+	// owner. Answers also need the session of the signed-in owner.
+	PermOwnerInbox Permission = "platform.owner.inbox"
 )
 
 // AllPermissions returns the full taxonomy — used by the dashboard's
@@ -1171,6 +1176,7 @@ func AllPermissions() []Permission {
 		PermTemplatesRead,
 		PermContributionsRead,
 		PermPrincipalsAssert,
+		PermOwnerAsk, PermOwnerInbox,
 	}
 }
 
@@ -1180,6 +1186,10 @@ func AllPermissions() []Permission {
 // callers remain forward-compatible with newer SDK taxonomies.
 func PermissionDescription(permission Permission) string {
 	switch permission {
+	case PermOwnerAsk:
+		return "Ask the project owner questions. They appear on the Work page, and only the owner can answer."
+	case PermOwnerInbox:
+		return "Read the questions and messages that agents and apps send to the project owner, and pass on answers that a signed-in owner gives in this app."
 	case PermPrincipalsAssert:
 		return "Tell other apps which end user a request is for. Those apps see that this app named the user and decide whether to accept it."
 	case PermContributionsRead:

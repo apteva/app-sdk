@@ -122,13 +122,65 @@ func (c *SystemClient) Work(ctx context.Context, open bool) (v agentsystem.WorkL
 	return
 }
 
-// UpdateWork cancels a work item of this installation or moves its deadline.
+// UpdateWork cancels a work item of this installation, moves its deadline or
+// reports progress.
 func (c *SystemClient) UpdateWork(ctx context.Context, in agentsystem.WorkUpdate) (v agentsystem.WorkItem, err error) {
-	if in.ID == "" || in.Action != "cancel" && in.Action != "due" {
-		return v, errors.New("cancel or due requires a work item ID")
+	if in.ID == "" || in.Action != "cancel" && in.Action != "due" && in.Action != "progress" {
+		return v, errors.New("cancel, due or progress requires a work item ID")
 	}
 	err = c.client.postWithContext(ctx, c.client.client, "/api/apps/callback/system", map[string]any{"project_id": c.project, "work_update": in}, &v)
 	return
+}
+
+// Ask puts a question to the project owner. It needs platform.owner.ask and no
+// attached agent. The owner can pick one of up to 8 choices or write an answer.
+// Read the answer with Result, or set Notify to get an event. Compare the Choice
+// of the reply, not its text. The same key returns the first question.
+func (c *SystemClient) Ask(ctx context.Context, key, message string, choices ...string) (v agentsystem.Interaction, err error) {
+	if strings.TrimSpace(key) == "" || strings.TrimSpace(message) == "" {
+		return v, errors.New("key and message required")
+	}
+	if c.delivery != (SystemDelivery{Notify: c.delivery.Notify}) {
+		return v, errors.New("a question to the owner only accepts Notify")
+	}
+	err = c.owner(ctx, map[string]any{"ask": map[string]any{"key": key, "message": message, "choices": choices, "notify": c.delivery.Notify}}, &v)
+	return
+}
+
+// Withdraw closes a question of this installation that needs no answer any
+// more, for example because the owner decided on the app's own page.
+func (c *SystemClient) Withdraw(ctx context.Context, id, reason string) error {
+	if id == "" || strings.TrimSpace(reason) == "" {
+		return errors.New("question ID and reason required")
+	}
+	return c.owner(ctx, map[string]any{"withdraw": map[string]string{"id": id, "reason": reason}}, nil)
+}
+
+// OwnerInbox lists what waits for the project owner, from agents and apps. It
+// needs platform.owner.inbox. Subscribe to agentsystem.InteractionTopic of
+// apteva-server to learn about changes.
+func (c *SystemClient) OwnerInbox(ctx context.Context) (v agentsystem.OwnerInbox, err error) {
+	err = c.owner(ctx, map[string]any{"inbox": true}, &v)
+	return
+}
+
+// AnswerOwnerRequest passes on what the owner decided in an inbox app. It needs
+// platform.owner.inbox and a client from ctx.WithUserSession(request): only a
+// signed-in project owner can answer, never the app itself or an agent.
+func (c *SystemClient) AnswerOwnerRequest(ctx context.Context, in agentsystem.Answer) (v agentsystem.Interaction, err error) {
+	if in.ID == "" {
+		return v, errors.New("request ID required")
+	}
+	if c.client.userSession == "" {
+		return v, errors.New("an answer requires the session of a signed-in owner")
+	}
+	err = c.owner(ctx, map[string]any{"answer": in}, &v)
+	return
+}
+
+func (c *SystemClient) owner(ctx context.Context, body map[string]any, out any) error {
+	body["project_id"] = c.project
+	return c.client.postWithContext(ctx, c.client.client, "/api/apps/callback/system/owner", body, out)
 }
 
 // Propose submits a draft for an attached agent. App credentials never
@@ -195,6 +247,8 @@ type SystemCapabilities struct {
 	ReplyEvents       bool `json:"reply_events"`
 	DirectAgents      bool `json:"direct_agents,omitempty"`
 	ExchangeOwnership bool `json:"exchange_ownership"`
+	// OwnerRequests covers questions to the owner, inbox apps and work progress.
+	OwnerRequests bool `json:"owner_requests,omitempty"`
 }
 
 type ExchangeOwner string

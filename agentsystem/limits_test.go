@@ -48,6 +48,9 @@ func TestWorkRulesTriggersAndBudgets(t *testing.T) {
 		"usage":  func(c *Scenario) { c.Usage = map[string]Usage{"other": {Tokens: 1}} },
 		"answer": func(c *Scenario) { c.Timeline = []ScenarioInput{{Kind: "answer", Agent: "lead"}} },
 		"wait":   func(c *Scenario) { c.Script = []ScriptStep{{Agent: "desk", Action: "wait", Message: "x"}} },
+		"progress": func(c *Scenario) {
+			c.Script = []ScriptStep{{Agent: "desk", Action: "progress", Message: "Half"}}
+		},
 		"accept": func(c *Scenario) { c.Script = []ScriptStep{{Agent: "desk", Action: "accept"}} },
 		"delegate": func(c *Scenario) {
 			c.Script = []ScriptStep{{Agent: "lead", Action: "delegate", To: Owner, Message: "x"}}
@@ -55,7 +58,11 @@ func TestWorkRulesTriggersAndBudgets(t *testing.T) {
 		"due": func(c *Scenario) {
 			c.Script = []ScriptStep{{Agent: "lead", Action: "delegate", To: "desk", Message: "x", Due: "tomorrow"}}
 		},
-		"work":   func(c *Scenario) { c.Expect = []Expectation{{Work: &WorkCheck{Owner: "x", Status: "done"}}} },
+		"work":        func(c *Scenario) { c.Expect = []Expectation{{Work: &WorkCheck{Owner: "x", Status: "done"}}} },
+		"file folder": func(c *Scenario) { c.Input.Files = []ScenarioFile{{Name: "../a.pdf"}} },
+		"file step": func(c *Scenario) {
+			c.Script = []ScriptStep{{Agent: "desk", Action: "accept", Title: "x", Files: []ScenarioFile{{Name: "a.pdf"}}}}
+		},
 		"budget": func(c *Scenario) { c.Expect = []Expectation{{BudgetReached: &BudgetCheck{Agent: "desk"}}} },
 	} {
 		c := base

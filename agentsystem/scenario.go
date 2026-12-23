@@ -40,6 +40,18 @@ type ScenarioInput struct {
 
 	Interface string `json:"interface,omitempty" yaml:"interface,omitempty"`
 	Agent     string `json:"agent,omitempty" yaml:"agent,omitempty"`
+
+	Files []ScenarioFile `json:"files,omitempty" yaml:"files,omitempty"`
+}
+
+// MaxFiles is the number of files that one message can carry.
+const MaxFiles = 10
+
+// ScenarioFile is a small stand-in for a file that goes with a message. The
+// ending of its name gives its type.
+type ScenarioFile struct {
+	Name string `json:"name" yaml:"name"`
+	Text string `json:"text,omitempty" yaml:"text,omitempty"`
 }
 type Scope struct {
 	Agents      []string              `json:"agents,omitempty" yaml:"agents,omitempty"`
@@ -81,7 +93,7 @@ type ScriptStep struct {
 	AfterInput int `json:"after_input,omitempty" yaml:"after_input,omitempty"`
 
 	Agent    string         `json:"agent" yaml:"agent"`
-	Action   string         `json:"action" yaml:"action" enum:"send,request,delegate,reply,publish,tool,approval,advance,wait,cancel,accept"`
+	Action   string         `json:"action" yaml:"action" enum:"send,request,delegate,reply,publish,tool,approval,advance,wait,cancel,accept,progress"`
 	Title    string         `json:"title,omitempty" yaml:"title,omitempty"`
 	Due      string         `json:"due,omitempty" yaml:"due,omitempty"`
 	Until    string         `json:"until,omitempty" yaml:"until,omitempty"`
@@ -94,6 +106,7 @@ type ScriptStep struct {
 	Parent   string         `json:"parent,omitempty" yaml:"parent,omitempty"`
 	ID       string         `json:"id,omitempty" yaml:"id,omitempty"`
 	Duration string         `json:"duration,omitempty" yaml:"duration,omitempty"`
+	Files    []ScenarioFile `json:"files,omitempty" yaml:"files,omitempty"`
 }
 type Observation struct {
 	AfterInput int    `json:"after_input,omitempty" yaml:"after_input,omitempty"`
@@ -136,6 +149,10 @@ type WorkCheck struct {
 	Owner  string `json:"owner" yaml:"owner"`
 	Status string `json:"status" yaml:"status" enum:"open,working,waiting,done,failed,cancelled"`
 	Title  string `json:"title,omitempty" yaml:"title,omitempty"`
+	// Progress is text that one of its updates must contain.
+	Progress string `json:"progress,omitempty" yaml:"progress,omitempty"`
+	// File is text that the name of one file of the result must contain.
+	File string `json:"file,omitempty" yaml:"file,omitempty"`
 }
 
 // BudgetCheck passes when the agent used at least this share of its budget.
@@ -151,6 +168,20 @@ type Pair struct {
 	Equals      string `json:"equals,omitempty" yaml:"equals,omitempty"`
 	StartsWith  string `json:"starts_with,omitempty" yaml:"starts_with,omitempty"`
 	NotContains string `json:"not_contains,omitempty" yaml:"not_contains,omitempty"`
+	// File is text that the name of one attached file must contain.
+	File string `json:"file,omitempty" yaml:"file,omitempty"`
+}
+
+func validFiles(files []ScenarioFile) error {
+	if len(files) > MaxFiles {
+		return fmt.Errorf("at most %d files", MaxFiles)
+	}
+	for _, f := range files {
+		if strings.TrimSpace(f.Name) == "" || len(f.Name) > 255 || strings.ContainsAny(f.Name, "/\\\x00\r\n") {
+			return fmt.Errorf("a file needs a name without folders")
+		}
+	}
+	return nil
 }
 
 // Matches reports whether one message satisfies the text conditions.
@@ -232,6 +263,12 @@ func (s System) ValidateScenario(c Scenario) error {
 		}
 		if in.Decision != "" && in.Kind != "approval" || in.From != "" && in.Kind != "agent_message" {
 			return fmt.Errorf("unexpected sender or decision at input %d", i+1)
+		}
+		if e := validFiles(in.Files); e != nil {
+			return fmt.Errorf("input %d: %w", i+1, e)
+		}
+		if len(in.Files) > 0 && in.Kind != "" && in.Kind != "message" && in.Kind != "agent_message" {
+			return fmt.Errorf("input %d: only a message carries files", i+1)
 		}
 		if in.Speed != 0 && (in.Kind != "driver" || in.Speed < 1 || in.Speed > 1e6) {
 			return fmt.Errorf("invalid driver clock speed")
@@ -359,6 +396,12 @@ func (s System) ValidateScenario(c Scenario) error {
 		if !known(step.Agent) || step.Parent != "" && !ids[step.Parent] || step.ID != "" && ids[step.ID] {
 			return fmt.Errorf("invalid agent, parent or id at step %d", i+1)
 		}
+		if e := validFiles(step.Files); e != nil {
+			return fmt.Errorf("step %d: %w", i+1, e)
+		}
+		if len(step.Files) > 0 && !slices.Contains([]string{"send", "request", "delegate", "reply", "publish"}, step.Action) {
+			return fmt.Errorf("step %d: only a message carries files", i+1)
+		}
 		switch step.Action {
 		case "advance":
 			d, e := time.ParseDuration(step.Duration)
@@ -375,6 +418,10 @@ func (s System) ValidateScenario(c Scenario) error {
 			}
 			if e := validDate(step.Until); e != nil {
 				return e
+			}
+		case "progress":
+			if step.Parent == "" || strings.TrimSpace(step.Message) == "" {
+				return fmt.Errorf("progress requires a parent and a message at step %d", i+1)
 			}
 		case "accept":
 			if strings.TrimSpace(step.Title) == "" {

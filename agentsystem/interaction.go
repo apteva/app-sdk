@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -39,6 +40,26 @@ type Input struct {
 	Due   string `json:"due,omitempty"`
 	// Choices are the suggested answers of a request to Owner.
 	Choices []string `json:"choices,omitempty"`
+	// Files are references of files that the sending agent can read. The
+	// recipient gets access to exactly these files.
+	Files []string `json:"files,omitempty"`
+}
+
+// File describes a file that goes with a message. Ref is an identifier, not an
+// access grant. The Server keeps the file for as long as the message.
+type File struct {
+	File     bool   `json:"_file"`
+	Ref      string `json:"ref"`
+	Filename string `json:"filename,omitempty"`
+	MIMEType string `json:"mimeType"`
+	Size     int64  `json:"size"`
+}
+
+// HasFile reports whether the name of one file contains the text.
+func HasFile(files []File, text string) bool {
+	return text == "" || slices.ContainsFunc(files, func(f File) bool {
+		return strings.Contains(strings.ToLower(f.Filename), strings.ToLower(text))
+	})
 }
 
 // Approval is one exact tool call that waits for the owner. The approval is
@@ -53,8 +74,14 @@ type Interaction struct {
 	Due      string    `json:"due,omitempty"`
 	Choices  []string  `json:"choices,omitempty"`
 	Approval *Approval `json:"approval,omitempty"`
+	Files    []File    `json:"files,omitempty"`
 	// Decision is approve or reject, on the reply to an approval.
 	Decision string `json:"decision,omitempty"`
+	// Choice is the suggested answer that the owner chose, on the reply to a
+	// request with choices. It is empty when the owner wrote something else.
+	Choice string `json:"choice,omitempty"`
+	// App names the app that asked the owner.
+	App string `json:"app,omitempty"`
 
 	// Trigger is the time trigger that sent this message.
 	Trigger string `json:"trigger,omitempty"`

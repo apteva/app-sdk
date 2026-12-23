@@ -25,6 +25,39 @@ history, err := client.Result(ctx, item.ID)
 
 Inspect `item.Status` and `item.Problem`. Keep the key stable across retries. The first history item is the input. A second item, when present, is its direct reply. The callback never returns another installation's history or private child exchanges.
 
+### Asking the project owner
+
+An app with `platform.owner.ask` can ask the owner a question. It needs no attached agent. The question appears on the Work page and in the owner's notifications, next to the questions of agents.
+
+```go
+item, err := client.WithDelivery(sdk.SystemDelivery{Notify: true}).
+    Ask(ctx, "transfer-"+id, "Send $200 to Ada?", "Approve", "Reject")
+// After the event, or on a later check:
+history, err := client.Result(ctx, item.ID)
+approved := len(history.Interactions) > 1 && history.Interactions[1].Choice == "Approve"
+```
+
+Compare `Choice`, never the text: the owner can add a note or write something else, which leaves `Choice` empty. `UserID` says who answered. Keep the app's own checks, and run them again before you act. If the question is decided on the app's own page, call `Withdraw`. Use the app's notifications, not a question, for news that needs no answer. Check `info.System.OwnerRequests` before you rely on any of this. An app in a test run cannot reach the owner.
+
+### Building an inbox
+
+An app with `platform.owner.inbox` can show the same questions with `OwnerInbox` and pass on answers with `AnswerOwnerRequest`. An answer needs the signed-in owner's own request, so call it in the HTTP handler of the click:
+
+```go
+api := appCtx.WithUserSession(r).SystemAPI()
+_, err := api.AnswerOwnerRequest(r.Context(), agentsystem.Answer{ID: id, Decision: "approve"})
+```
+
+Use `Decision` for a request with an `Approval` and `Message` for every other one. Without a session, for example in a chat on another service, link to the Work page instead. Subscribe to `system.interaction` of `apteva-server` to refresh. An answer closes the question everywhere.
+
+### Reporting progress
+
+`UpdateWork` with the action `progress` adds a short update to a work item that this app created. Set `Reason` to the text, and `Done` and `Total` to count steps. Agents do the same with `system_work_update`.
+
+### Files
+
+A message or a reply of an agent can carry files. `Result` and `Work` list their names, types and sizes. The Server keeps the bytes for as long as the message and gives them only to the agents in the exchange and to people with access to the project. An app does not get the bytes this way, and cannot attach files itself yet.
+
 ### Adopting system delivery
 
 Call `appCtx.PlatformInfo()` before opting in. The optional `System` field advertises protocol support. Check `info.System.DirectAgents` before using direct agent targets. Specify exactly one of `Agent` and `Interface`. A thread preserves context on the selected agent. Project interfaces, permissions and agent bindings are still checked on every call. Existing `Receive` callers retain their original main-thread, pull-only behavior.
