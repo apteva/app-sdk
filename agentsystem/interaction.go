@@ -38,7 +38,16 @@ type Input struct {
 	// delegation always is one.
 	Title string `json:"title,omitempty"`
 	Due   string `json:"due,omitempty"`
-	// Choices are the suggested answers of a request to Owner.
+	// Conversation is what an external input belongs to, such as customer=42.
+	// What agents send stays in the conversation that they work in.
+	Conversation string `json:"conversation,omitempty"`
+	// Urgent goes ahead of all that wait. What an agent sends because of an
+	// urgent message is urgent too.
+	Urgent bool `json:"urgent,omitempty"`
+	// Expires is how long the message is of use, such as 2h. It is dropped if
+	// it did not arrive by then.
+	Expires string `json:"expires,omitempty"`
+	// Choices are the suggested answers of a request to a person.
 	Choices []string `json:"choices,omitempty"`
 	// Files are references of files that the sending agent can read. The
 	// recipient gets access to exactly these files.
@@ -87,8 +96,15 @@ type Interaction struct {
 	// App names the app that asked the owner.
 	App string `json:"app,omitempty"`
 
-	// Trigger is the time trigger that sent this message.
+	// Trigger is the trigger that sent this message.
 	Trigger string `json:"trigger,omitempty"`
+
+	Conversation string `json:"conversation,omitempty"`
+	Urgent       bool   `json:"urgent,omitempty"`
+	// ExpiresAt is when the message is dropped if it did not arrive.
+	ExpiresAt string `json:"expires_at,omitempty"`
+	// Group is the group that the sender named, if one of it was chosen.
+	Group string `json:"group,omitempty"`
 
 	SimulationID string `json:"simulation_id,omitempty"`
 	ID           string `json:"id"`

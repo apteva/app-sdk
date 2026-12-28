@@ -72,17 +72,25 @@ func (b *Budget) String() string {
 	return strings.Join(parts, " or ") + " per " + b.Period
 }
 
-// Trigger only says when an agent gets a message. It never changes how often
-// the agent looks around by itself. An event trigger has a capability and
+// Trigger only says when an agent, or a group, gets a message. It never changes
+// how often the agent looks around by itself. An event trigger has a capability and
 // events, a time trigger has a schedule and a message.
 type Trigger struct {
 	Agent string `json:"agent" yaml:"agent"`
 	// Schedule sends Message at fixed times. It needs no app.
 	Schedule *Schedule `json:"schedule,omitempty" yaml:"schedule,omitempty"`
-	Message  string    `json:"message,omitempty" yaml:"message,omitempty"`
-	// Title makes each message of a schedule a work item. A time is skipped
+	// Message is what the agent gets. The content of an event follows it.
+	Message string `json:"message,omitempty" yaml:"message,omitempty"`
+	// Title makes each message a work item. A time of a schedule is skipped
 	// while the work item of the time before is still open.
 	Title string `json:"title,omitempty" yaml:"title,omitempty"`
+	// Conversation names the field of the event that says what it belongs to,
+	// such as customer. The agent keeps a history of its own for each value.
+	Conversation string `json:"conversation,omitempty" yaml:"conversation,omitempty"`
+	// Urgent messages go ahead of all that wait.
+	Urgent bool `json:"urgent,omitempty" yaml:"urgent,omitempty"`
+	// Expires is how long the message is of use, such as 2h.
+	Expires string `json:"expires,omitempty" yaml:"expires,omitempty"`
 	// Capability is the app or connection that reports the event.
 	Capability  string   `json:"capability,omitempty" yaml:"capability,omitempty"`
 	Events      []string `json:"events,omitempty" yaml:"events,omitempty"`
@@ -93,17 +101,28 @@ type Trigger struct {
 }
 
 func (s System) validateTrigger(t Trigger) error {
+	if t.Expires != "" {
+		if _, err := Duration(t.Expires); err != nil {
+			return err
+		}
+	}
+	if len(t.Message) > 8192 || len(t.Title) > 200 {
+		return errors.New("a message can have up to 8192 characters and a title up to 200")
+	}
 	if t.Schedule != nil {
 		if t.Capability != "" || len(t.Events)+len(t.Match) > 0 {
 			return errors.New("use a schedule or events, not both")
 		}
-		if strings.TrimSpace(t.Message) == "" || len(t.Message) > 8192 || len(t.Title) > 200 {
-			return errors.New("a schedule needs a message of up to 8192 characters and a title of up to 200")
+		if strings.TrimSpace(t.Message) == "" {
+			return errors.New("a schedule needs a message")
+		}
+		if t.Conversation != "" {
+			return errors.New("only an event says which conversation it belongs to")
 		}
 		return t.Schedule.Validate()
 	}
-	if t.Message != "" || t.Title != "" {
-		return errors.New("a message and title belong to a schedule")
+	if t.Conversation != "" && !key.MatchString(t.Conversation) {
+		return errors.New("conversation names one field of the event")
 	}
 	if len(t.Events) == 0 || len(t.Events) > 64 {
 		return errors.New("list 1 to 64 events")

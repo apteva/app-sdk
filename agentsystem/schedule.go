@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -16,18 +17,35 @@ var Weekdays = []string{"monday", "tuesday", "wednesday", "thursday", "friday", 
 
 // Schedule is a repeating local time. It follows summer time: 09:00 stays 09:00.
 type Schedule struct {
-	Every string `json:"every" yaml:"every" enum:"hour,day,week,month"`
+	// Every is a number of minutes that divides an hour, or a longer period.
+	Every string `json:"every" yaml:"every" enum:"1m,2m,3m,4m,5m,6m,10m,12m,15m,20m,30m,hour,day,week,month"`
 	// On lists the weekdays of a weekly schedule.
 	On []string `json:"on,omitempty" yaml:"on,omitempty" enum:"monday,tuesday,wednesday,thursday,friday,saturday,sunday"`
 	// Day is the day of a monthly schedule. A shorter month uses its last day.
 	Day int `json:"day,omitempty" yaml:"day,omitempty"`
-	// At is the local time as HH:MM. An hourly schedule uses only the minutes.
-	At string `json:"at" yaml:"at"`
+	// At is the local time as HH:MM. An hourly schedule uses only the minutes, and
+	// a schedule in minutes has none.
+	At string `json:"at,omitempty" yaml:"at,omitempty"`
 	// Timezone is an IANA name such as Europe/Paris. Empty means UTC.
 	Timezone string `json:"timezone,omitempty" yaml:"timezone,omitempty"`
 }
 
+// Minutes is the period of a schedule that runs more often than every hour.
+func (s Schedule) Minutes() int {
+	n, err := strconv.Atoi(strings.TrimSuffix(s.Every, "m"))
+	if err != nil || n < 1 || n > 30 || 60%n != 0 || s.Every != strconv.Itoa(n)+"m" {
+		return 0
+	}
+	return n
+}
+
 func (s Schedule) parts() (at time.Time, zone *time.Location, err error) {
+	if s.Minutes() > 0 {
+		if s.At != "" || s.Timezone != "" {
+			return at, nil, errors.New("a schedule in minutes has no at and no timezone")
+		}
+		return at, time.UTC, nil
+	}
 	if at, err = time.Parse("15:04", s.At); err != nil || len(s.At) != 5 {
 		return at, nil, errors.New("set at to a time such as 09:00")
 	}
@@ -45,8 +63,8 @@ func (s Schedule) Validate() error {
 	if _, _, err := s.parts(); err != nil {
 		return err
 	}
-	if !slices.Contains([]string{"hour", "day", "week", "month"}, s.Every) {
-		return errors.New("set every to hour, day, week or month")
+	if s.Minutes() == 0 && !slices.Contains([]string{"hour", "day", "week", "month"}, s.Every) {
+		return errors.New("set every to hour, day, week, month, or minutes that divide an hour, such as 15m")
 	}
 	if (s.Every == "week") != (len(s.On) > 0) {
 		return errors.New("a weekly schedule, and only that, lists its weekdays in on")
@@ -67,6 +85,10 @@ func (s Schedule) Next(now time.Time) time.Time {
 	at, zone, err := s.parts()
 	if err != nil || s.Validate() != nil {
 		return time.Time{}
+	}
+	if n := s.Minutes(); n > 0 {
+		period := time.Duration(n) * time.Minute
+		return now.UTC().Truncate(period).Add(period)
 	}
 	if s.Every == "hour" {
 		// Zones can be offset by half an hour, so use local minutes.
@@ -102,6 +124,11 @@ func (s Schedule) Next(now time.Time) time.Time {
 
 // String is the schedule as a person reads it.
 func (s Schedule) String() string {
+	if n := s.Minutes(); n == 1 {
+		return "every minute"
+	} else if n > 1 {
+		return fmt.Sprintf("every %d minutes", n)
+	}
 	zone := s.Timezone
 	if zone == "" {
 		zone = "UTC"

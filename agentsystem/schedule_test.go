@@ -54,7 +54,7 @@ func TestScheduleTriggers(t *testing.T) {
 		{"every: week", "every: year"}, {"every: week, on: [monday]", "every: week"}, {"every: week", "every: day"}, {"[monday]", "[monday, monday]"}, {"[monday]", "[someday]"},
 		{`"09:00"`, `"9:00"`}, {`"09:00"`, `"25:00"`}, {"Europe/Paris", "Mars/Base"}, {"Europe/Paris", "Local"}, {"every: week, on: [monday]", "every: month, day: 32"},
 		{"message: Prepare the report., ", ""}, {"message: Prepare", "capability: crm, message: Prepare"}, {"message: Prepare", "events: [x], message: Prepare"},
-		{"customer: {agent: desk,", "customer: {agent: desk, message: Hi,"}, {"customer: {agent: desk,", "customer: {agent: desk, title: Hi,"},
+		{"title: Weekly report, ", "title: Weekly report, conversation: customer, "},
 	} {
 		if changed := strings.Replace(doc, x[0], x[1], 1); changed == doc {
 			t.Error("nothing replaced", x)

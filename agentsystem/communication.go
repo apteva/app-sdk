@@ -3,12 +3,43 @@ package agentsystem
 import (
 	"maps"
 	"slices"
+	"strings"
 )
 
 // Owner is the project owner as a recipient. An agent tells the owner something
 // or asks a question, or the Server asks to approve a tool call. Owner is never a sender
 // that an agent or app can claim.
 const Owner = "@owner"
+
+// Input that no agent sent comes from one of these. People cannot be called so.
+const (
+	User = "@user"
+	App  = "@app"
+	// Events is the sender of the message of an event trigger.
+	Events = "@event"
+	// formerUser is how older scenarios call User.
+	formerUser = "@operator"
+)
+
+// Addressee is the address in a scenario under its present name.
+func (s System) Addressee(address string) string {
+	if address == formerUser && !s.knowsPerson(address) {
+		return User
+	}
+	return address
+}
+
+// knowsPerson reports whether an address is the owner or one of the people.
+func (s System) knowsPerson(address string) bool {
+	name, ok := strings.CutPrefix(address, "@")
+	if _, known := s.People[name]; !ok || !known {
+		return address == Owner
+	}
+	return true
+}
+
+// IsPerson reports whether an address stands for a person and not for an agent.
+func (s System) IsPerson(address string) bool { return s.knowsPerson(address) }
 
 // CommunicationEnabled reports whether the system has addressable agents.
 // Permissions to initiate work remain independent and deny by default.
@@ -37,7 +68,11 @@ func (s System) CanInitiate(from, action, to string) bool {
 	if to == Owner {
 		return action == "request" || action == "send"
 	}
-	if _, ok := s.Agents[to]; !ok {
+	person := s.knowsPerson(to)
+	if _, ok := s.Agents[to]; !ok && s.Groups[to].Agents == nil && !person {
+		return false
+	}
+	if person && action != "request" && action != "send" {
 		return false
 	}
 	var peers []string
@@ -55,7 +90,9 @@ func (s System) CanInitiate(from, action, to string) bool {
 	default:
 		return false
 	}
-	return slices.Contains(peers, to) || (s.Policies != nil && s.Policies.Communication == "allow")
+	// Whoever may contact a group may contact each of its agents.
+	return slices.Contains(peers, to) || slices.ContainsFunc(peers, func(k string) bool { return slices.Contains(s.Groups[k].Agents, to) }) ||
+		(s.Policies != nil && s.Policies.Communication == "allow")
 }
 
 type Relationship struct {
