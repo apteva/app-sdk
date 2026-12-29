@@ -86,12 +86,25 @@ type Approval struct {
 	// Status is one of the Approval constants, such as ApprovalWaiting.
 	Status string `json:"status,omitempty"`
 }
+
+// Upload carries an operator file in the same authenticated request as its
+// message or work item. The server assigns the durable reference.
+type Upload struct {
+	Filename string `json:"filename"`
+	MIMEType string `json:"mimeType"`
+	Data     []byte `json:"data"`
+}
+
 type Interaction struct {
-	Title    string    `json:"title,omitempty"`
-	Due      string    `json:"due,omitempty"`
-	Choices  []string  `json:"choices,omitempty"`
-	Approval *Approval `json:"approval,omitempty"`
-	Files    []File    `json:"files,omitempty"`
+	// These fields are populated on operator reads only.
+	CanAnswer     *bool     `json:"can_answer,omitempty"`
+	TrackedWorkID string    `json:"tracked_work_id,omitempty"`
+	WorkStatus    string    `json:"work_status,omitempty"`
+	Title         string    `json:"title,omitempty"`
+	Due           string    `json:"due,omitempty"`
+	Choices       []string  `json:"choices,omitempty"`
+	Approval      *Approval `json:"approval,omitempty"`
+	Files         []File    `json:"files,omitempty"`
 	// Data is the structured part of a reply.
 	Data map[string]any `json:"data,omitempty"`
 	// Decision is approve or reject, on the reply to an approval.
@@ -186,6 +199,16 @@ func (c Client) ReceiveTarget(ctx context.Context, p, key string, target SystemT
 	e = c.call(ctx, p, "/interactions", Input{Action: "receive", Key: key, Agent: target.Agent, Interface: target.Interface, Message: message}, &v)
 	return
 }
+
+// ReceiveWithFiles sends a message and its attachments in one operation.
+func (c Client) ReceiveWithFiles(ctx context.Context, p string, in Input, uploads []Upload) (v Interaction, e error) {
+	e = c.call(ctx, p, "/interactions", struct {
+		Input
+		Uploads []Upload `json:"uploads,omitempty"`
+	}{in, uploads}, &v)
+	return
+}
+
 func (c Client) Interactions(ctx context.Context, p, trace, cursor string) (v History, e error) {
 	q := url.Values{"trace_id": {trace}, "before": {cursor}}
 	e = c.call(ctx, p, "/interactions?"+q.Encode(), nil, &v)

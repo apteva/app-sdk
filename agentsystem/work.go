@@ -28,6 +28,8 @@ func WorkFinal(status string) bool {
 type WorkItem struct {
 	ID      string `json:"id"`
 	TraceID string `json:"trace_id"`
+	// SourceID identifies an existing chat message tracked without redelivery.
+	SourceID string `json:"source_id,omitempty"`
 	// Parent is the work that this is a part of.
 	Parent       string `json:"parent_id,omitempty"`
 	Title        string `json:"title"`
@@ -68,6 +70,7 @@ type WorkItem struct {
 // WorkEvent is one change of a work item: who did what, when and why. By is an
 // agent, a person, an app or the system.
 type WorkEvent struct {
+	UserID int64  `json:"user_id,omitempty"`
 	Action string `json:"action"`
 	By     string `json:"by"`
 	Note   string `json:"note,omitempty"`
@@ -104,14 +107,20 @@ type WorkList struct {
 // Reason is required to wait, cancel and reopen. It is the text of a progress
 // update and the result of finished work. Done and Total count the steps.
 type WorkUpdate struct {
-	ID     string `json:"id,omitempty"`
-	Action string `json:"action" enum:"create,accept,assign,wait,resume,progress,finish,cancel,reopen,due"`
-	Title  string `json:"title,omitempty"`
-	Reason string `json:"reason,omitempty"`
-	Until  string `json:"until,omitempty"`
-	Due    string `json:"due,omitempty"`
-	Done   int    `json:"done,omitempty"`
-	Total  int    `json:"total,omitempty"`
+	// Key identifies one create or accept operation. Reuse it only for retries.
+	Key string `json:"key,omitempty"`
+	// SourceID links a commitment to an existing input without sending it again.
+	SourceID string `json:"source_id,omitempty"`
+	// Uploads are stored atomically with a new operator-created item.
+	Uploads []Upload `json:"uploads,omitempty"`
+	ID      string   `json:"id,omitempty"`
+	Action  string   `json:"action" enum:"create,accept,assign,wait,resume,progress,finish,cancel,reopen,due"`
+	Title   string   `json:"title,omitempty"`
+	Reason  string   `json:"reason,omitempty"`
+	Until   string   `json:"until,omitempty"`
+	Due     string   `json:"due,omitempty"`
+	Done    int      `json:"done,omitempty"`
+	Total   int      `json:"total,omitempty"`
 	// Agent does the work from now on. It can name a group.
 	Agent string `json:"agent,omitempty"`
 	// Message holds the instructions of created work.
@@ -161,6 +170,7 @@ type Answer struct {
 
 // Requests lists what waits for the owner.
 type Requests struct {
+	Next     string        `json:"next,omitempty"`
 	Requests []Interaction `json:"requests"`
 }
 
@@ -188,7 +198,14 @@ type Budgets struct {
 }
 
 func (c Client) Work(ctx context.Context, p, agent string, open bool) (v WorkList, e error) {
+	return c.WorkPage(ctx, p, agent, open, "")
+}
+
+func (c Client) WorkPage(ctx context.Context, p, agent string, open bool, before string) (v WorkList, e error) {
 	q := url.Values{}
+	if before != "" {
+		q.Set("before", before)
+	}
 	if agent != "" {
 		q.Set("agent", agent)
 	}
@@ -222,7 +239,15 @@ func (c Client) Approvals(ctx context.Context, p, before string) (v Approvals, e
 	return
 }
 func (c Client) Requests(ctx context.Context, p string) (v Requests, e error) {
-	e = c.call(ctx, p, "/requests", nil, &v)
+	return c.RequestsPage(ctx, p, "")
+}
+
+func (c Client) RequestsPage(ctx context.Context, p, after string) (v Requests, e error) {
+	path := "/requests"
+	if after != "" {
+		path += "?after=" + url.QueryEscape(after)
+	}
+	e = c.call(ctx, p, path, nil, &v)
 	return
 }
 func (c Client) Budgets(ctx context.Context, p string) (v Budgets, e error) {
