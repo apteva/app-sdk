@@ -111,7 +111,14 @@ type Interface struct {
 
 // Capability names an app or connection. Attaching it grants the whole tool
 // surface. Narrow access with permissions, which the target app enforces.
-type Capability struct{}
+type Capability struct {
+	Events map[string]EventDefinition `json:"events,omitempty" yaml:"events,omitempty"`
+}
+
+// EventDefinition uses the same bounded JSON Schema subset as work results.
+type EventDefinition struct {
+	Payload map[string]any `json:"payload,omitempty" yaml:"payload,omitempty"`
+}
 type Bindings struct {
 	Models       map[string]Model   `json:"models,omitempty" yaml:"models,omitempty"`
 	Capabilities map[string]Binding `json:"capabilities,omitempty" yaml:"capabilities,omitempty"`
@@ -152,6 +159,7 @@ type Creation struct {
 	MaxChildren     int  `json:"max_children" yaml:"max_children"`
 }
 type Policies struct {
+	Parallel         *int   `json:"parallel,omitempty" yaml:"parallel,omitempty"`
 	Communication    string `json:"communication,omitempty" yaml:"communication,omitempty" enum:"deny,allow"`
 	MaxAgents        *int   `json:"max_agents,omitempty" yaml:"max_agents,omitempty"`
 	MaxCreationDepth *int   `json:"max_creation_depth,omitempty" yaml:"max_creation_depth,omitempty"`
@@ -258,7 +266,7 @@ func shape(t reflect.Type, v any, path string, field reflect.StructField) error 
 			return bad
 		}
 		for k, x := range m {
-			if t.Elem().Kind() != reflect.Interface && !key.MatchString(k) {
+			if t.Elem().Kind() != reflect.Interface && t.Elem() != reflect.TypeOf(EventDefinition{}) && !key.MatchString(k) {
 				return fmt.Errorf("%s: invalid identifier %q", path, k)
 			}
 			if e := shape(t.Elem(), x, path+"."+k, field); e != nil {
@@ -423,8 +431,21 @@ func (s System) references() error {
 		}
 	}
 	if s.Policies != nil {
+		if n := s.Policies.Parallel; n != nil && (*n < 1 || *n > 10000) {
+			return fmt.Errorf("policies.parallel must be between 1 and 10000")
+		}
 		if e := s.Policies.Budget.validate(); e != nil {
 			return fmt.Errorf("policies: %w", e)
+		}
+	}
+	for cap, v := range s.Capabilities {
+		for name, ev := range v.Events {
+			if len(name) > 200 || strings.TrimSpace(name) == "" || strings.ContainsAny(name, "\r\n") {
+				return fmt.Errorf("invalid event name in %s", cap)
+			}
+			if err := validateResult(ev.Payload); err != nil {
+				return fmt.Errorf("%s.events.%s.payload: %w", cap, name, err)
+			}
 		}
 	}
 	for k, x := range s.Triggers {

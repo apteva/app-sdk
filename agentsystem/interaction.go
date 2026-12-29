@@ -158,7 +158,17 @@ type Step struct {
 	Name    string `json:"name,omitempty"`
 	Success *bool  `json:"success,omitempty"`
 }
+
+const RuntimeProtocol = "agentsystem/v1"
+
 type Runtime struct {
+	Protocol      string               `json:"protocol,omitempty"`
+	ServerVersion string               `json:"server_version,omitempty"`
+	CoreVersion   string               `json:"core_version,omitempty"`
+	Features      []string             `json:"features,omitempty"`
+	ProjectID     string               `json:"project_id,omitempty"`
+	AgentIDs      map[string]int64     `json:"agent_ids,omitempty"`
+	Parallel      int                  `json:"parallel,omitempty"`
 	Enabled       bool                 `json:"enabled"`
 	Revision      int                  `json:"revision"`
 	Relationships []Relationship       `json:"relationships"`

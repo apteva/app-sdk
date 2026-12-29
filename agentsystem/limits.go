@@ -15,11 +15,15 @@ type Budget struct {
 	Period  string  `json:"period" yaml:"period" enum:"day,month"`
 }
 type Usage struct {
-	CostUSD float64 `json:"cost_usd,omitempty" yaml:"cost_usd,omitempty"`
-	Tokens  int     `json:"tokens,omitempty" yaml:"tokens,omitempty"`
+	Unpriced bool    `json:"unpriced,omitempty" yaml:"unpriced,omitempty"`
+	CostUSD  float64 `json:"cost_usd,omitempty" yaml:"cost_usd,omitempty"`
+	Tokens   int     `json:"tokens,omitempty" yaml:"tokens,omitempty"`
 }
 
 func (b *Budget) validate() error {
+	if b != nil && (b.CostUSD < 0 || b.Tokens < 0) {
+		return errors.New("budget values cannot be negative")
+	}
 	if b != nil && b.CostUSD <= 0 && b.Tokens <= 0 {
 		return errors.New("a budget needs cost_usd or tokens")
 	}
@@ -34,6 +38,9 @@ func (b *Budget) Percent(u Usage, extra int) int {
 	}
 	share := 0.0
 	if b.CostUSD > 0 {
+		if u.Unpriced {
+			return 100
+		}
 		share = u.CostUSD / b.CostUSD
 	}
 	if b.Tokens > 0 {
@@ -86,7 +93,8 @@ type Trigger struct {
 	Title string `json:"title,omitempty" yaml:"title,omitempty"`
 	// Conversation names the field of the event that says what it belongs to,
 	// such as customer. The agent keeps a history of its own for each value.
-	Conversation string `json:"conversation,omitempty" yaml:"conversation,omitempty"`
+	Conversation     string `json:"conversation,omitempty" yaml:"conversation,omitempty"`
+	ConversationName string `json:"conversation_name,omitempty" yaml:"conversation_name,omitempty"`
 	// Urgent messages go ahead of all that wait.
 	Urgent bool `json:"urgent,omitempty" yaml:"urgent,omitempty"`
 	// Expires is how long the message is of use, such as 2h.
@@ -100,6 +108,19 @@ type Trigger struct {
 	Paused bool           `json:"paused,omitempty" yaml:"paused,omitempty"`
 }
 
+// ConversationID separates identically numbered customers in different namespaces.
+func (t Trigger) ConversationID(payload map[string]any) (string, error) {
+	id, err := Conversation(t.Conversation, payload)
+	if err != nil || t.ConversationName == "" {
+		return id, err
+	}
+	name := t.ConversationName + strings.TrimPrefix(id, t.Conversation)
+	if !ValidConversation(name) {
+		return "", errors.New("invalid conversation name")
+	}
+	return name, nil
+}
+
 func (s System) validateTrigger(t Trigger) error {
 	if t.Expires != "" {
 		if _, err := Duration(t.Expires); err != nil {
@@ -108,6 +129,9 @@ func (s System) validateTrigger(t Trigger) error {
 	}
 	if len(t.Message) > 8192 || len(t.Title) > 200 {
 		return errors.New("a message can have up to 8192 characters and a title up to 200")
+	}
+	if t.ConversationName != "" && (t.Conversation == "" || !ValidConversation(t.ConversationName+"=x")) {
+		return errors.New("conversation_name needs a conversation field and a valid namespace")
 	}
 	if t.Schedule != nil {
 		if t.Capability != "" || len(t.Events)+len(t.Match) > 0 {
