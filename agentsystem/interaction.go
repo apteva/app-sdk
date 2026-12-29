@@ -12,9 +12,13 @@ import (
 // Decode the event data into Interaction. Messages and steps are private.
 const InteractionTopic = "system.interaction"
 
-// Server adds these to a trace when a request or delegation gets no answer: one
-// reminder to the recipient, then one notice to the requester. Participants
-// cannot send them. The exchange stays StatusUnanswered until a late reply.
+// WorkTopic announces changes of work items on the same lane. Decode the event
+// data into WorkItem. Titles, instructions and results are private.
+const WorkTopic = "system.work"
+
+// Server adds these to a trace when an agent goes quiet with a question or work
+// open: a reminder to the agent, then one notice to whoever asked. Participants
+// cannot send them. A question stays StatusUnanswered until a late reply.
 const (
 	ActionRemind     = "remind"
 	ActionNotice     = "notice"
@@ -34,8 +38,8 @@ type Input struct {
 	Group     string `json:"group,omitempty"`
 	Parent    string `json:"parent_id,omitempty"`
 	Outcome   string `json:"outcome,omitempty"`
-	// Title and Due make a delegation or an external input a work item. A
-	// delegation always is one.
+	// A delegation creates a work item, and so does an external input with a
+	// title. Due is its deadline.
 	Title string `json:"title,omitempty"`
 	Due   string `json:"due,omitempty"`
 	// Conversation is what an external input belongs to, such as customer=42.
@@ -79,6 +83,8 @@ type Approval struct {
 	Capability string         `json:"capability"`
 	Tool       string         `json:"tool"`
 	Arguments  map[string]any `json:"arguments,omitempty"`
+	// Status is one of the Approval constants, such as ApprovalWaiting.
+	Status string `json:"status,omitempty"`
 }
 type Interaction struct {
 	Title    string    `json:"title,omitempty"`
@@ -105,6 +111,10 @@ type Interaction struct {
 	ExpiresAt string `json:"expires_at,omitempty"`
 	// Group is the group that the sender named, if one of it was chosen.
 	Group string `json:"group,omitempty"`
+
+	// WorkID is the work that the message is about. The status of the message
+	// says nothing about the work.
+	WorkID string `json:"work_id,omitempty"`
 
 	SimulationID string `json:"simulation_id,omitempty"`
 	ID           string `json:"id"`

@@ -94,6 +94,7 @@ type SimulationRun struct {
 	CostUSD      float64          `json:"cost_usd" yaml:"cost_usd"`
 	Participants map[string]int64 `json:"participants" yaml:"participants"`
 	Trace        []Interaction    `json:"trace,omitempty" yaml:"trace,omitempty"`
+	Work         []WorkItem       `json:"work,omitempty" yaml:"work,omitempty"`
 	Tools        []SimulationTool `json:"tools,omitempty" yaml:"tools,omitempty"`
 	Clock        string           `json:"clock,omitempty" yaml:"clock,omitempty"`
 	Answer       string           `json:"answer,omitempty" yaml:"answer,omitempty"`

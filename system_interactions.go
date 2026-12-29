@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/apteva/app-sdk/agentsystem"
@@ -122,11 +123,11 @@ func (c *SystemClient) Work(ctx context.Context, open bool) (v agentsystem.WorkL
 	return
 }
 
-// UpdateWork cancels a work item of this installation, moves its deadline or
-// reports progress.
+// UpdateWork changes a work item of this installation: cancel, due, progress or
+// finish. ReceiveTarget with a title creates one.
 func (c *SystemClient) UpdateWork(ctx context.Context, in agentsystem.WorkUpdate) (v agentsystem.WorkItem, err error) {
-	if in.ID == "" || in.Action != "cancel" && in.Action != "due" && in.Action != "progress" {
-		return v, errors.New("cancel, due or progress requires a work item ID")
+	if in.ID == "" || !slices.Contains([]string{"cancel", "due", "progress", "finish"}, in.Action) {
+		return v, errors.New("cancel, due, progress or finish requires a work item ID")
 	}
 	err = c.client.postWithContext(ctx, c.client.client, "/api/apps/callback/system", map[string]any{"project_id": c.project, "work_update": in}, &v)
 	return
