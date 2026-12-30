@@ -130,3 +130,49 @@ apps with the SDK containing these declarations, then update the Push relay and
 native clients. Go consumers need the new SDK release for runtime manifest
 serialization; merely adding YAML while keeping an older runtime SDK can drop the
 new metadata. No registry or remote deployment is performed by a local build.
+
+## Ask for a decision in Inbox
+
+Use `SystemAPI().Ask` for a text question or a short list of choices. Use
+`AskCard` when you need fields. Both require `platform.owner.ask` and work
+even when the project has no agents. Apteva delivers the question to Inbox
+and the bell. Publishing another notification for the same question would
+duplicate it.
+
+```go
+system := appCtx.SystemAPI()
+question, err := system.AskCard(ctx, "contact-"+contactID, "Where should I send the summary?", sdk.MessageCard{
+    Type: "form", Title: "Choose a recipient",
+    Fields: []sdk.CardField{
+        {Key: "email", Type: "email", Label: "Email address", Required: true},
+    },
+    Actions: []sdk.CardAction{
+        {ID: "save", Label: "Use this address"},
+        {ID: "decline", Label: "Skip"},
+    },
+})
+if err != nil {
+    return err
+}
+// Store question.ID with the contact and retrieve the answer with
+// system.Result(ctx, question.ID) when the owner responds.
+```
+
+Reuse the same key and payload on retry. Inspect the reply’s `Choice` for the
+action ID and `Data["values"]` for the submitted fields. The reserved
+`decline` action submits no values. `WithDelivery(sdk.SystemDelivery{Notify: true})`
+uses the existing answer event and requires event subscription permission.
+Deduplicate by event ID. A proposal can produce several messages with the
+same parent. Dismiss and reopen send `notice` events, and submitting an
+action sends one `reply`. Use `Result` to read the private history and
+check `Action` before processing the answer. Only a native approval can
+authorize a protected tool call. The card never invokes a tool or app
+endpoint. An agent acting on the reply uses its own authorized MCP tools.
+
+Use `form`, `confirmation` or `proposal` with 1–8 actions and up to 12
+`text`, `textarea` or `email` fields. Use unique keys and action IDs.
+For an optional preview, set `Component` to the name of a component
+declared by the same installation in `provides.ui_components` for
+`chat.message_attachment`. The host passes `requestId` when the user opens
+the preview. Check access to the underlying record in your app. Keep the
+question usable without the preview. Apteva renders and validates the actions.

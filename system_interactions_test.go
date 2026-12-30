@@ -121,6 +121,9 @@ func TestAppOwnerAPI(t *testing.T) {
 	if err != nil || x.ID != "q" || got["project_id"] != "project-a" || ask["key"] != "transfer-1" || ask["message"] != "Send?" || ask["notify"] != true || len(ask["choices"].([]any)) != 2 {
 		t.Fatal(err, x, got)
 	}
+	if _, err = api.AskCard(t.Context(), "contact", "Add contact?", MessageCard{Type: "proposal", Title: "Contact", Actions: []CardAction{{ID: "add", Label: "Add"}}}); err != nil || got["ask"].(map[string]any)["card"].(map[string]any)["type"] != "proposal" {
+		t.Fatal(err, got)
+	}
 	if err = api.Withdraw(t.Context(), "q", "Decided in the app"); err != nil || got["withdraw"].(map[string]any)["reason"] != "Decided in the app" {
 		t.Fatal(err, got)
 	}

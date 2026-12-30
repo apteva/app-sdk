@@ -138,13 +138,50 @@ func (c *SystemClient) UpdateWork(ctx context.Context, in agentsystem.WorkUpdate
 // Read the answer with Result, or set Notify to get an event. Compare the Choice
 // of the reply, not its text. The same key returns the first question.
 func (c *SystemClient) Ask(ctx context.Context, key, message string, choices ...string) (v agentsystem.Interaction, err error) {
+	return c.ask(ctx, key, message, choices, nil)
+}
+
+// MessageCard is a declarative question rendered by Apteva. Actions send
+// answers back to the installation. They never authorize a tool call.
+type MessageCard struct {
+	Replaces string `json:"replaces,omitempty"`
+	// Component optionally previews this installation's record using a
+	// declared chat.message_attachment. The host still renders all actions.
+	Component string       `json:"component,omitempty"`
+	Type      string       `json:"type"` // proposal, confirmation or form
+	Title     string       `json:"title"`
+	Fields    []CardField  `json:"fields,omitempty"`
+	Actions   []CardAction `json:"actions"`
+}
+type CardField struct {
+	Key      string `json:"key"`
+	Label    string `json:"label"`
+	Type     string `json:"type"` // text, textarea or email
+	Value    string `json:"value,omitempty"`
+	Required bool   `json:"required,omitempty"`
+}
+type CardAction struct {
+	ID    string `json:"id"` // decline skips required fields
+	Label string `json:"label"`
+}
+
+// AskCard uses the same permissions, stable key, Result and Notify as Ask.
+// Read the reply's Choice (action ID) and Data["values"] for the submitted fields.
+func (c *SystemClient) AskCard(ctx context.Context, key, message string, card MessageCard) (agentsystem.Interaction, error) {
+	return c.ask(ctx, key, message, nil, &card)
+}
+func (c *SystemClient) ask(ctx context.Context, key, message string, choices []string, card *MessageCard) (v agentsystem.Interaction, err error) {
 	if strings.TrimSpace(key) == "" || strings.TrimSpace(message) == "" {
 		return v, errors.New("key and message required")
 	}
 	if c.delivery != (SystemDelivery{Notify: c.delivery.Notify}) {
 		return v, errors.New("a question to the owner only accepts Notify")
 	}
-	err = c.owner(ctx, map[string]any{"ask": map[string]any{"key": key, "message": message, "choices": choices, "notify": c.delivery.Notify}}, &v)
+	q := map[string]any{"key": key, "message": message, "choices": choices, "notify": c.delivery.Notify}
+	if card != nil {
+		q["card"] = card
+	}
+	err = c.owner(ctx, map[string]any{"ask": q}, &v)
 	return
 }
 
@@ -294,16 +331,22 @@ func (c *SystemClient) ResolveExchange(ctx context.Context, key string) (v Excha
 	return
 }
 
-// DecodeSystemReply recognizes a targeted, durable AppBus notification. Use
-// Parent with Result in event.ProjectID for the private message. Deduplicate
-// by event.DeliveryID or reply.ID before acknowledging the event.
+// DecodeSystemReply recognizes a targeted reply or review notice. Check
+// Action before processing it. Use Parent with Result in event.ProjectID for
+// the private message. Deduplicate by event.DeliveryID or interaction ID.
 func DecodeSystemReply(event Event) (agentsystem.Interaction, bool) {
 	var x agentsystem.Interaction
 	if event.Event != AppBusDeliveryEvent || event.SourceApp != "apteva-server" || event.SourceInstallID != 0 || event.ProjectID == "" || event.DeliveryID == "" || event.Data["topic"] != agentsystem.InteractionTopic || event.Data["subscription_key"] != SystemReplySubscription {
 		return x, false
 	}
 	raw, err := json.Marshal(event.Data["data"])
-	if err != nil || json.Unmarshal(raw, &x) != nil || x.Action != "reply" || x.Parent == "" || x.ID == "" || x.ID != event.Data["event_id"] || x.InstallID <= 0 || x.TraceID == "" || x.SimulationID != "" || x.Message != "" || len(x.Steps) > 0 || (x.Status != "delivered" && x.Status != "settled") || (x.Outcome != "completed" && x.Outcome != "failed") {
+	if err != nil || json.Unmarshal(raw, &x) != nil || x.Parent == "" || x.ID == "" || x.ID != event.Data["event_id"] || x.InstallID <= 0 || x.TraceID == "" || x.SimulationID != "" || x.Message != "" || len(x.Steps) > 0 || (x.Status != "delivered" && x.Status != "settled") {
+		return agentsystem.Interaction{}, false
+	}
+	if x.Action == agentsystem.ActionNotice && x.Outcome == "" && x.Status == "delivered" {
+		return x, true
+	}
+	if x.Action != "reply" || (x.Outcome != "completed" && x.Outcome != "failed") {
 		return agentsystem.Interaction{}, false
 	}
 	return x, true

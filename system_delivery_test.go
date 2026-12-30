@@ -113,6 +113,10 @@ func TestSystemReplyNeedsHandlerAndTrustedSource(t *testing.T) {
 	if w.Code != 422 {
 		t.Fatal(w.Code)
 	}
+	ev.Data["data"] = agentsystem.Interaction{ID: "r", Action: agentsystem.ActionNotice, Parent: "p1", TraceID: "t", InstallID: 1, Status: "delivered"}
+	if x, ok := DecodeSystemReply(ev); !ok || x.Action != agentsystem.ActionNotice {
+		t.Fatal("missed review notification")
+	}
 	ev.SourceInstallID = 3
 	if _, ok := DecodeSystemReply(ev); ok {
 		t.Fatal("app spoof accepted")
