@@ -49,6 +49,7 @@ type System struct {
 // the default, and deny wins over ask, which wins over allow. A default of ask
 // leaves tools that only read alone.
 type PermissionSet struct {
+	Review  *ToolReview      `json:"review,omitempty" yaml:"review,omitempty"`
 	Default string           `json:"default" yaml:"default" enum:"allow,ask,deny"`
 	Rules   []PermissionRule `json:"rules,omitempty" yaml:"rules,omitempty"`
 	// Approver decides the calls that ask, such as @anna. It is the owner by default.
@@ -546,5 +547,5 @@ func (s System) references() error {
 			}
 		}
 	}
-	return nil
+	return s.validateReviewers()
 }

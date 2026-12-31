@@ -612,6 +612,9 @@ type MCPToolSpec struct {
 	// Load says when agents get this tool's schema: "always" or "deferred".
 	// Empty leaves the choice to the platform. See ToolLoad.
 	Load ToolLoad `yaml:"load,omitempty" json:"load,omitempty"`
+	// HumanApproval requires a one-shot human decision before agent calls.
+	// The app still verifies its own business rules and principal.
+	HumanApproval bool `yaml:"human_approval,omitempty" json:"human_approval,omitempty"`
 	// ReadOnly declares that the tool never changes state, whatever its
 	// arguments. The SDK lists it with the standard MCP readOnlyHint, and the
 	// platform may then run it in several projects with one call.

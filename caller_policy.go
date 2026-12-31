@@ -30,12 +30,14 @@ func (c *Caller) ToolEffect(tool MCPToolSpec, args map[string]any) (string, erro
 		}
 	}
 	switch {
+	case effect == "deny" || effect == "" && c.DefaultEffect == "deny" && tool.Requires != "":
+		return "deny", nil
+	case tool.HumanApproval:
+		return "ask", nil
 	case effect != "":
 		return effect, nil
 	case c.DefaultEffect == "ask" && !tool.ReadOnly:
 		return "ask", nil
-	case c.DefaultEffect == "deny" && tool.Requires != "":
-		return "deny", nil
 	}
 	return "allow", nil
 }

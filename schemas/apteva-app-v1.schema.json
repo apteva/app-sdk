@@ -645,6 +645,9 @@
         "exposure": {
           "type": "string"
         },
+        "human_approval": {
+          "type": "boolean"
+        },
         "load": {
           "type": "string"
         },

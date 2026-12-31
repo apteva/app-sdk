@@ -150,11 +150,13 @@ func (s Schedule) String() string {
 
 // ScheduleStatus is the live state of a time trigger.
 type ScheduleStatus struct {
-	Trigger string `json:"trigger"`
-	Agent   string `json:"agent"`
-	Paused  bool   `json:"paused,omitempty"`
-	NextAt  string `json:"next_at,omitempty"`
-	LastAt  string `json:"last_at,omitempty"`
+	Title    string    `json:"title,omitempty"`
+	Schedule *Schedule `json:"schedule,omitempty"`
+	Trigger  string    `json:"trigger"`
+	Agent    string    `json:"agent"`
+	Paused   bool      `json:"paused,omitempty"`
+	NextAt   string    `json:"next_at,omitempty"`
+	LastAt   string    `json:"last_at,omitempty"`
 	// SkippedAt is the last time that was left out, because the work of the
 	// time before was still open.
 	SkippedAt string `json:"skipped_at,omitempty"`

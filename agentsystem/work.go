@@ -46,10 +46,12 @@ type WorkItem struct {
 	Status  string `json:"status"`
 	// Waiting says what the work waits for: a reason the owner gave, or a
 	// teammate or person who has not answered yet.
-	Waiting string `json:"waiting,omitempty"`
-	Until   string `json:"until,omitempty"`
-	Due     string `json:"due,omitempty"`
-	Overdue bool   `json:"overdue,omitempty"`
+	// BlockedBy distinguishes pending approvals and questions from a timed wait.
+	BlockedBy string `json:"blocked_by,omitempty"`
+	Waiting   string `json:"waiting,omitempty"`
+	Until     string `json:"until,omitempty"`
+	Due       string `json:"due,omitempty"`
+	Overdue   bool   `json:"overdue,omitempty"`
 	// Problem is a warning, such as a missing answer. It is not a status.
 	Problem string `json:"problem,omitempty"`
 	Result  string `json:"result,omitempty"`

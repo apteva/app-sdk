@@ -39,3 +39,17 @@ func TestToolEffect(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestMandatoryApprovalPrecedence(t *testing.T) {
+	tool := MCPToolSpec{Name: "release", HumanApproval: true, ReadOnly: true, Requires: "publish"}
+	for _, v := range []struct{ effect, want string }{{"allow", "ask"}, {"ask", "ask"}, {"deny", "deny"}} {
+		caller := Caller{DefaultEffect: v.effect}
+		if got, e := caller.ToolEffect(tool, nil); e != nil || got != v.want {
+			t.Fatal(v, got, e)
+		}
+		caller = Caller{DefaultEffect: "allow", Grants: []Grant{{Permission: "tool", Resource: "*", Effect: v.effect}}}
+		if got, e := caller.ToolEffect(tool, nil); e != nil || got != v.want {
+			t.Fatal(v, got, e)
+		}
+	}
+}

@@ -80,6 +80,18 @@ func HasFile(files []File, text string) bool {
 // Approval is one exact tool call that waits for the owner. The approval is
 // valid once and only for the same arguments.
 type Approval struct {
+	Recommendation string `json:"recommendation,omitempty"`
+	// Policy context is stamped by the gateway, never supplied by a tool.
+	Rememberable bool   `json:"rememberable,omitempty"`
+	ReviewAgent  string `json:"review_agent,omitempty"`
+	ReviewID     int64  `json:"review_id,omitempty"`
+	Advisory     bool   `json:"advisory,omitempty"`
+	TargetKind   string `json:"target_kind,omitempty"`
+	TargetID     int64  `json:"target_id,omitempty"`
+	Generation   int64  `json:"generation,omitempty"`
+	Binding      string `json:"binding,omitempty"`
+	ThreadScope  string `json:"thread_scope,omitempty"`
+
 	// Display metadata only. Reason is agent supplied. Span IDs correlate
 	// attempts with telemetry and never grant or imply successful execution.
 	Reason      string         `json:"reason,omitempty"`
@@ -136,6 +148,8 @@ type Interaction struct {
 	// WorkID is the work that the message is about. The status of the message
 	// says nothing about the work.
 	WorkID string `json:"work_id,omitempty"`
+	// WorkOnly marks an internal work thread, separate from the operator's chats.
+	WorkOnly bool `json:"work_only,omitempty"`
 
 	SimulationID string `json:"simulation_id,omitempty"`
 	ID           string `json:"id"`
