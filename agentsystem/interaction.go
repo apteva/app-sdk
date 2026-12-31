@@ -80,9 +80,17 @@ func HasFile(files []File, text string) bool {
 // Approval is one exact tool call that waits for the owner. The approval is
 // valid once and only for the same arguments.
 type Approval struct {
-	Capability string         `json:"capability"`
-	Tool       string         `json:"tool"`
-	Arguments  map[string]any `json:"arguments,omitempty"`
+	// Display metadata only. Reason is agent supplied. Span IDs correlate
+	// attempts with telemetry and never grant or imply successful execution.
+	Reason      string         `json:"reason,omitempty"`
+	ReadOnly    bool           `json:"read_only,omitempty"`
+	SpanID      string         `json:"span_id,omitempty"`
+	UsedSpanID  string         `json:"used_span_id,omitempty"`
+	Truncated   bool           `json:"truncated,omitempty"`
+	Fingerprint string         `json:"fingerprint,omitempty"`
+	Capability  string         `json:"capability"`
+	Tool        string         `json:"tool"`
+	Arguments   map[string]any `json:"arguments,omitempty"`
 	// Status is one of the Approval constants, such as ApprovalWaiting.
 	Status string `json:"status,omitempty"`
 }
@@ -153,10 +161,13 @@ type Interaction struct {
 	Steps        []Step `json:"steps,omitempty"`
 }
 type Step struct {
-	Time    string `json:"time"`
-	Type    string `json:"type"`
-	Name    string `json:"name,omitempty"`
-	Success *bool  `json:"success,omitempty"`
+	SpanID       string `json:"span_id,omitempty"`
+	Reason       string `json:"reason,omitempty"`
+	ReasonSource string `json:"reason_source,omitempty"`
+	Time         string `json:"time"`
+	Type         string `json:"type"`
+	Name         string `json:"name,omitempty"`
+	Success      *bool  `json:"success,omitempty"`
 }
 
 const RuntimeProtocol = "agentsystem/v1"
