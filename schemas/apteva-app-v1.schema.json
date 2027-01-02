@@ -661,6 +661,9 @@
         "name": {
           "type": "string"
         },
+        "public_read": {
+          "type": "boolean"
+        },
         "read_only": {
           "type": "boolean"
         },

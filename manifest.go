@@ -619,6 +619,9 @@ type MCPToolSpec struct {
 	// arguments. The SDK lists it with the standard MCP readOnlyHint, and the
 	// platform may then run it in several projects with one call.
 	ReadOnly bool `yaml:"read_only,omitempty" json:"read_only,omitempty"`
+	// PublicRead means every possible argument set reads public data.
+	// Only ReadOnly tools with this opt-in can offer a tool-wide remembered grant.
+	PublicRead bool `yaml:"public_read,omitempty" json:"public_read,omitempty"`
 	// AsyncResult declares that this tool returns an identifier for
 	// asynchronous app work. The platform may use this metadata to create
 	// a short-lived notification subscription for the caller.

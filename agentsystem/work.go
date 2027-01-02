@@ -156,6 +156,10 @@ type ApprovalRecord struct {
 	CreatedAt    string `json:"created_at"`
 	DecidedAt    string `json:"decided_at,omitempty"`
 	UsedAt       string `json:"used_at,omitempty"`
+	// Owner-only history of calls admitted under a remembered permission.
+	// This is independent of one-time consumption and tool success.
+	RememberedCalls  int64  `json:"remembered_calls,omitempty"`
+	LastRememberedAt string `json:"last_remembered_at,omitempty"`
 }
 
 type Approvals struct {

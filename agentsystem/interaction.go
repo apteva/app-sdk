@@ -77,20 +77,29 @@ func HasFile(files []File, text string) bool {
 	})
 }
 
+// SavedPermission describes a current permission for display, never authorization.
+type SavedPermission struct {
+	Scope        string `json:"scope"`
+	AnyArguments bool   `json:"any_arguments"`
+	Expires      string `json:"expires,omitempty"`
+}
+
 // Approval is one exact tool call that waits for the owner. The approval is
 // valid once and only for the same arguments.
 type Approval struct {
 	Recommendation string `json:"recommendation,omitempty"`
 	// Policy context is stamped by the gateway, never supplied by a tool.
-	Rememberable bool   `json:"rememberable,omitempty"`
-	ReviewAgent  string `json:"review_agent,omitempty"`
-	ReviewID     int64  `json:"review_id,omitempty"`
-	Advisory     bool   `json:"advisory,omitempty"`
-	TargetKind   string `json:"target_kind,omitempty"`
-	TargetID     int64  `json:"target_id,omitempty"`
-	Generation   int64  `json:"generation,omitempty"`
-	Binding      string `json:"binding,omitempty"`
-	ThreadScope  string `json:"thread_scope,omitempty"`
+	Rememberable      bool             `json:"rememberable,omitempty"`
+	AllowAnyArguments bool             `json:"allow_any_arguments,omitempty"`
+	SavedPermission   *SavedPermission `json:"saved_permission,omitempty"`
+	ReviewAgent       string           `json:"review_agent,omitempty"`
+	ReviewID          int64            `json:"review_id,omitempty"`
+	Advisory          bool             `json:"advisory,omitempty"`
+	TargetKind        string           `json:"target_kind,omitempty"`
+	TargetID          int64            `json:"target_id,omitempty"`
+	Generation        int64            `json:"generation,omitempty"`
+	Binding           string           `json:"binding,omitempty"`
+	ThreadScope       string           `json:"thread_scope,omitempty"`
 
 	// Display metadata only. Reason is agent supplied. Span IDs correlate
 	// attempts with telemetry and never grant or imply successful execution.
