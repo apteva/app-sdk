@@ -12,6 +12,7 @@ import (
 // the other. The message that hands over new work has the ID of the work. Whoever
 // does the work ends it by handing in a result.
 const (
+	WorkScheduled = "scheduled"
 	WorkOpen      = "open"
 	WorkWorking   = "working"
 	WorkWaiting   = "waiting"

@@ -84,3 +84,24 @@ func TestScheduleTriggers(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestOneTimeSchedule(t *testing.T) {
+	s := Schedule{Once: "2027-01-03T15:00:00+01:00"}
+	instant := time.Date(2027, 1, 3, 14, 0, 0, 0, time.UTC)
+	if s.Validate() != nil || s.Next(instant.Add(-time.Second)) != instant || !s.Next(instant).IsZero() || !s.Next(instant.Add(time.Hour)).IsZero() {
+		t.Fatal(s)
+	}
+	for _, bad := range []Schedule{{Once: "2027-01-03T15:00:00"}, {Once: s.Once, Every: "day"}, {Once: s.Once, Timezone: "UTC"}, {Once: "invalid"}, {Once: s.Once, On: []string{"monday"}}} {
+		if bad.Validate() == nil || !bad.Next(time.Time{}).IsZero() {
+			t.Fatal(bad)
+		}
+	}
+	trigger := Trigger{Agent: "planner", Title: "Venue", Message: "Draft it.", Schedule: &s, Due: "2027-01-03T14:00:00Z"}
+	if (System{}).validateTrigger(trigger) == nil {
+		t.Fatal("deadline equal to start")
+	}
+	trigger.Due = "2027-01-03T14:01:00Z"
+	if err := (System{}).validateTrigger(trigger); err != nil {
+		t.Fatal(err)
+	}
+}

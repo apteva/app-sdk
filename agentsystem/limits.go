@@ -83,6 +83,8 @@ func (b *Budget) String() string {
 // how often the agent looks around by itself. An event trigger has a capability and
 // events, a time trigger has a schedule and a message.
 type Trigger struct {
+	// Due is an optional completion deadline for a titled one-time trigger.
+	Due   string `json:"due,omitempty" yaml:"due,omitempty"`
 	Agent string `json:"agent" yaml:"agent"`
 	// Schedule sends Message at fixed times. It needs no app.
 	Schedule *Schedule `json:"schedule,omitempty" yaml:"schedule,omitempty"`
@@ -122,6 +124,27 @@ func (t Trigger) ConversationID(payload map[string]any) (string, error) {
 }
 
 func (s System) validateTrigger(t Trigger) error {
+	if t.Due != "" {
+		if t.Schedule == nil || t.Schedule.Once == "" || strings.TrimSpace(t.Title) == "" {
+			return errors.New("a deadline requires a one-time task with a title")
+		}
+		due, err := Date(t.Due)
+		if err != nil {
+			return err
+		}
+		start, err := Date(t.Schedule.Once)
+		if err != nil || due <= start {
+			return errors.New("deadline must follow the scheduled start")
+		}
+	}
+	if t.Schedule != nil && t.Schedule.Once != "" {
+		if _, group := s.Groups[t.Agent]; group && strings.TrimSpace(t.Title) == "" {
+			return errors.New("one-time work for a group needs a title")
+		}
+		if t.Title != "" && strings.TrimSpace(t.Title) == "" {
+			return errors.New("provide a task title")
+		}
+	}
 	if t.Expires != "" {
 		if _, err := Duration(t.Expires); err != nil {
 			return err

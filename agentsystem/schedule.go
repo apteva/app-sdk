@@ -15,10 +15,12 @@ const Scheduler = "@schedule"
 // Weekdays in the order that people list them.
 var Weekdays = []string{"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
 
-// Schedule is a repeating local time. It follows summer time: 09:00 stays 09:00.
+// Schedule is one instant or a repeating local time. It follows summer time: 09:00 stays 09:00.
 type Schedule struct {
+	// Once is an RFC 3339 instant with an explicit zone, exclusive of all recurrence fields.
+	Once string `json:"once,omitempty" yaml:"once,omitempty"`
 	// Every is a number of minutes that divides an hour, or a longer period.
-	Every string `json:"every" yaml:"every" enum:"1m,2m,3m,4m,5m,6m,10m,12m,15m,20m,30m,hour,day,week,month"`
+	Every string `json:"every,omitempty" yaml:"every,omitempty" enum:"1m,2m,3m,4m,5m,6m,10m,12m,15m,20m,30m,hour,day,week,month"`
 	// On lists the weekdays of a weekly schedule.
 	On []string `json:"on,omitempty" yaml:"on,omitempty" enum:"monday,tuesday,wednesday,thursday,friday,saturday,sunday"`
 	// Day is the day of a monthly schedule. A shorter month uses its last day.
@@ -60,6 +62,16 @@ func (s Schedule) parts() (at time.Time, zone *time.Location, err error) {
 
 // Validate reports what is wrong in words for a person.
 func (s Schedule) Validate() error {
+	if s.Once != "" {
+		if s.Every != "" || s.At != "" || s.Timezone != "" || s.Day != 0 || len(s.On) != 0 {
+			return errors.New("choose once or a repeating schedule")
+		}
+		t, err := time.Parse(time.RFC3339, s.Once)
+		if err != nil || t.Nanosecond() != 0 || t.Unix() <= 0 {
+			return errors.New("once needs an RFC 3339 time with zone and whole seconds after 1970")
+		}
+		return nil
+	}
 	if _, _, err := s.parts(); err != nil {
 		return err
 	}
@@ -82,6 +94,13 @@ func (s Schedule) Validate() error {
 
 // Next is the first time after now, in UTC. An invalid schedule has none.
 func (s Schedule) Next(now time.Time) time.Time {
+	if s.Once != "" {
+		t, err := time.Parse(time.RFC3339, s.Once)
+		if err == nil && s.Validate() == nil && t.After(now) {
+			return t.UTC()
+		}
+		return time.Time{}
+	}
 	at, zone, err := s.parts()
 	if err != nil || s.Validate() != nil {
 		return time.Time{}
@@ -124,6 +143,9 @@ func (s Schedule) Next(now time.Time) time.Time {
 
 // String is the schedule as a person reads it.
 func (s Schedule) String() string {
+	if s.Once != "" {
+		return "once at " + s.Once
+	}
 	if n := s.Minutes(); n == 1 {
 		return "every minute"
 	} else if n > 1 {
@@ -150,6 +172,8 @@ func (s Schedule) String() string {
 
 // ScheduleStatus is the live state of a time trigger.
 type ScheduleStatus struct {
+	WorkID   string    `json:"work_id,omitempty"`
+	Due      string    `json:"due,omitempty"`
 	Title    string    `json:"title,omitempty"`
 	Schedule *Schedule `json:"schedule,omitempty"`
 	Trigger  string    `json:"trigger"`
@@ -165,7 +189,7 @@ type Schedules struct {
 	Schedules []ScheduleStatus `json:"schedules"`
 }
 
-// RunTrigger sends the message of one time trigger now. Its times do not change.
+// RunTrigger sends the message of one time trigger now. A one-time run consumes its slot. Repeating times do not change.
 type RunTrigger struct {
 	Trigger string `json:"trigger"`
 }
