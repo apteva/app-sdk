@@ -12,9 +12,13 @@ import (
 // Decode the event data into Interaction. Messages and steps are private.
 const InteractionTopic = "system.interaction"
 
-// Server adds these to a trace when a request or delegation gets no answer: one
-// reminder to the recipient, then one notice to the requester. Participants
-// cannot send them. The exchange stays StatusUnanswered until a late reply.
+// WorkTopic announces changes of work items on the same lane. Decode the event
+// data into WorkItem. Titles, instructions and results are private.
+const WorkTopic = "system.work"
+
+// Server adds these to a trace when an agent goes quiet with a question or work
+// open: a reminder to the agent, then one notice to whoever asked. Participants
+// cannot send them. A question stays StatusUnanswered until a late reply.
 const (
 	ActionRemind     = "remind"
 	ActionNotice     = "notice"
@@ -34,15 +38,26 @@ type Input struct {
 	Group     string `json:"group,omitempty"`
 	Parent    string `json:"parent_id,omitempty"`
 	Outcome   string `json:"outcome,omitempty"`
-	// Title and Due make a delegation or an external input a work item. A
-	// delegation always is one.
+	// A delegation creates a work item, and so does an external input with a
+	// title. Due is its deadline.
 	Title string `json:"title,omitempty"`
 	Due   string `json:"due,omitempty"`
-	// Choices are the suggested answers of a request to Owner.
+	// Conversation is what an external input belongs to, such as customer=42.
+	// What agents send stays in the conversation that they work in.
+	Conversation string `json:"conversation,omitempty"`
+	// Urgent goes ahead of all that wait. What an agent sends because of an
+	// urgent message is urgent too.
+	Urgent bool `json:"urgent,omitempty"`
+	// Expires is how long the message is of use, such as 2h. It is dropped if
+	// it did not arrive by then.
+	Expires string `json:"expires,omitempty"`
+	// Choices are the suggested answers of a request to a person.
 	Choices []string `json:"choices,omitempty"`
 	// Files are references of files that the sending agent can read. The
 	// recipient gets access to exactly these files.
 	Files []string `json:"files,omitempty"`
+	// Data goes with a reply. It has to fit the result schema of the agent.
+	Data map[string]any `json:"data,omitempty"`
 }
 
 // File describes a file that goes with a message. Ref is an identifier, not an
@@ -62,19 +77,65 @@ func HasFile(files []File, text string) bool {
 	})
 }
 
+// SavedPermission describes a current permission for display, never authorization.
+type SavedPermission struct {
+	Scope        string `json:"scope"`
+	AnyArguments bool   `json:"any_arguments"`
+	Expires      string `json:"expires,omitempty"`
+}
+
 // Approval is one exact tool call that waits for the owner. The approval is
 // valid once and only for the same arguments.
 type Approval struct {
-	Capability string         `json:"capability"`
-	Tool       string         `json:"tool"`
-	Arguments  map[string]any `json:"arguments,omitempty"`
+	Recommendation string `json:"recommendation,omitempty"`
+	// Policy context is stamped by the gateway, never supplied by a tool.
+	Rememberable      bool             `json:"rememberable,omitempty"`
+	AllowAnyArguments bool             `json:"allow_any_arguments,omitempty"`
+	SavedPermission   *SavedPermission `json:"saved_permission,omitempty"`
+	ReviewAgent       string           `json:"review_agent,omitempty"`
+	ReviewID          int64            `json:"review_id,omitempty"`
+	Advisory          bool             `json:"advisory,omitempty"`
+	TargetKind        string           `json:"target_kind,omitempty"`
+	TargetID          int64            `json:"target_id,omitempty"`
+	Generation        int64            `json:"generation,omitempty"`
+	Binding           string           `json:"binding,omitempty"`
+	ThreadScope       string           `json:"thread_scope,omitempty"`
+
+	// Display metadata only. Reason is agent supplied. Span IDs correlate
+	// attempts with telemetry and never grant or imply successful execution.
+	Reason      string         `json:"reason,omitempty"`
+	ReadOnly    bool           `json:"read_only,omitempty"`
+	SpanID      string         `json:"span_id,omitempty"`
+	UsedSpanID  string         `json:"used_span_id,omitempty"`
+	Truncated   bool           `json:"truncated,omitempty"`
+	Fingerprint string         `json:"fingerprint,omitempty"`
+	Capability  string         `json:"capability"`
+	Tool        string         `json:"tool"`
+	Arguments   map[string]any `json:"arguments,omitempty"`
+	// Status is one of the Approval constants, such as ApprovalWaiting.
+	Status string `json:"status,omitempty"`
 }
+
+// Upload carries an operator file in the same authenticated request as its
+// message or work item. The server assigns the durable reference.
+type Upload struct {
+	Filename string `json:"filename"`
+	MIMEType string `json:"mimeType"`
+	Data     []byte `json:"data"`
+}
+
 type Interaction struct {
-	Title    string    `json:"title,omitempty"`
-	Due      string    `json:"due,omitempty"`
-	Choices  []string  `json:"choices,omitempty"`
-	Approval *Approval `json:"approval,omitempty"`
-	Files    []File    `json:"files,omitempty"`
+	// These fields are populated on operator reads only.
+	CanAnswer     *bool     `json:"can_answer,omitempty"`
+	TrackedWorkID string    `json:"tracked_work_id,omitempty"`
+	WorkStatus    string    `json:"work_status,omitempty"`
+	Title         string    `json:"title,omitempty"`
+	Due           string    `json:"due,omitempty"`
+	Choices       []string  `json:"choices,omitempty"`
+	Approval      *Approval `json:"approval,omitempty"`
+	Files         []File    `json:"files,omitempty"`
+	// Data is the structured part of a reply.
+	Data map[string]any `json:"data,omitempty"`
 	// Decision is approve or reject, on the reply to an approval.
 	Decision string `json:"decision,omitempty"`
 	// Choice is the suggested answer that the owner chose, on the reply to a
@@ -83,8 +144,21 @@ type Interaction struct {
 	// App names the app that asked the owner.
 	App string `json:"app,omitempty"`
 
-	// Trigger is the time trigger that sent this message.
+	// Trigger is the trigger that sent this message.
 	Trigger string `json:"trigger,omitempty"`
+
+	Conversation string `json:"conversation,omitempty"`
+	Urgent       bool   `json:"urgent,omitempty"`
+	// ExpiresAt is when the message is dropped if it did not arrive.
+	ExpiresAt string `json:"expires_at,omitempty"`
+	// Group is the group that the sender named, if one of it was chosen.
+	Group string `json:"group,omitempty"`
+
+	// WorkID is the work that the message is about. The status of the message
+	// says nothing about the work.
+	WorkID string `json:"work_id,omitempty"`
+	// WorkOnly marks an internal work thread, separate from the operator's chats.
+	WorkOnly bool `json:"work_only,omitempty"`
 
 	SimulationID string `json:"simulation_id,omitempty"`
 	ID           string `json:"id"`
@@ -110,12 +184,25 @@ type Interaction struct {
 	Steps        []Step `json:"steps,omitempty"`
 }
 type Step struct {
-	Time    string `json:"time"`
-	Type    string `json:"type"`
-	Name    string `json:"name,omitempty"`
-	Success *bool  `json:"success,omitempty"`
+	SpanID       string `json:"span_id,omitempty"`
+	Reason       string `json:"reason,omitempty"`
+	ReasonSource string `json:"reason_source,omitempty"`
+	Time         string `json:"time"`
+	Type         string `json:"type"`
+	Name         string `json:"name,omitempty"`
+	Success      *bool  `json:"success,omitempty"`
 }
+
+const RuntimeProtocol = "agentsystem/v1"
+
 type Runtime struct {
+	Protocol      string               `json:"protocol,omitempty"`
+	ServerVersion string               `json:"server_version,omitempty"`
+	CoreVersion   string               `json:"core_version,omitempty"`
+	Features      []string             `json:"features,omitempty"`
+	ProjectID     string               `json:"project_id,omitempty"`
+	AgentIDs      map[string]int64     `json:"agent_ids,omitempty"`
+	Parallel      int                  `json:"parallel,omitempty"`
 	Enabled       bool                 `json:"enabled"`
 	Revision      int                  `json:"revision"`
 	Relationships []Relationship       `json:"relationships"`
@@ -156,6 +243,16 @@ func (c Client) ReceiveTarget(ctx context.Context, p, key string, target SystemT
 	e = c.call(ctx, p, "/interactions", Input{Action: "receive", Key: key, Agent: target.Agent, Interface: target.Interface, Message: message}, &v)
 	return
 }
+
+// ReceiveWithFiles sends a message and its attachments in one operation.
+func (c Client) ReceiveWithFiles(ctx context.Context, p string, in Input, uploads []Upload) (v Interaction, e error) {
+	e = c.call(ctx, p, "/interactions", struct {
+		Input
+		Uploads []Upload `json:"uploads,omitempty"`
+	}{in, uploads}, &v)
+	return
+}
+
 func (c Client) Interactions(ctx context.Context, p, trace, cursor string) (v History, e error) {
 	q := url.Values{"trace_id": {trace}, "before": {cursor}}
 	e = c.call(ctx, p, "/interactions?"+q.Encode(), nil, &v)

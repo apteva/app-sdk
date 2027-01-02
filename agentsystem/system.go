@@ -31,7 +31,9 @@ type System struct {
 	Name             string                `json:"name" yaml:"name"`
 	Description      string                `json:"description,omitempty" yaml:"description,omitempty"`
 
-	Agents       map[string]Agent      `json:"agents" yaml:"agents"`
+	Agents map[string]Agent `json:"agents" yaml:"agents"`
+	// People are others than the owner that agents can write to, as @name.
+	People       map[string]Person     `json:"people,omitempty" yaml:"people,omitempty"`
 	Templates    map[string]Agent      `json:"templates,omitempty" yaml:"templates,omitempty"`
 	Groups       map[string]Group      `json:"groups,omitempty" yaml:"groups,omitempty"`
 	Interfaces   map[string]Interface  `json:"interfaces,omitempty" yaml:"interfaces,omitempty"`
@@ -47,8 +49,11 @@ type System struct {
 // the default, and deny wins over ask, which wins over allow. A default of ask
 // leaves tools that only read alone.
 type PermissionSet struct {
+	Review  *ToolReview      `json:"review,omitempty" yaml:"review,omitempty"`
 	Default string           `json:"default" yaml:"default" enum:"allow,ask,deny"`
 	Rules   []PermissionRule `json:"rules,omitempty" yaml:"rules,omitempty"`
+	// Approver decides the calls that ask, such as @anna. It is the owner by default.
+	Approver string `json:"approver,omitempty" yaml:"approver,omitempty"`
 }
 
 // PermissionTool is the built-in permission that names tools directly. Its
@@ -62,13 +67,16 @@ type PermissionRule struct {
 	Resource   string `json:"resource" yaml:"resource"`
 }
 type Agent struct {
-	Permissions  map[string]PermissionSet `json:"permissions,omitempty" yaml:"permissions,omitempty"`
-	Name         string                   `json:"name,omitempty" yaml:"name,omitempty"`
-	Instructions string                   `json:"instructions,omitempty" yaml:"instructions,omitempty"`
-	Template     string                   `json:"template,omitempty" yaml:"template,omitempty"`
-	Model        string                   `json:"model,omitempty" yaml:"model,omitempty"`
-	Reasoning    *Reasoning               `json:"reasoning,omitempty" yaml:"reasoning,omitempty"`
-	Mode         string                   `json:"mode,omitempty" yaml:"mode,omitempty" enum:"cautious,learn,autonomous"`
+	Permissions map[string]PermissionSet `json:"permissions,omitempty" yaml:"permissions,omitempty"`
+	Name        string                   `json:"name,omitempty" yaml:"name,omitempty"`
+	// Count makes the entry a group of this many agents that are alike: drone-1,
+	// drone-2 and so on. Parse replaces it by the group and its agents.
+	Count        *int       `json:"count,omitempty" yaml:"count,omitempty"`
+	Instructions string     `json:"instructions,omitempty" yaml:"instructions,omitempty"`
+	Template     string     `json:"template,omitempty" yaml:"template,omitempty"`
+	Model        string     `json:"model,omitempty" yaml:"model,omitempty"`
+	Reasoning    *Reasoning `json:"reasoning,omitempty" yaml:"reasoning,omitempty"`
+	Mode         string     `json:"mode,omitempty" yaml:"mode,omitempty" enum:"cautious,learn,autonomous"`
 	// Memory is the level only. Remembered content is private and never exported.
 	Memory        string         `json:"memory,omitempty" yaml:"memory,omitempty" enum:"off,notes,notes+flush,retrieval,learning"`
 	Proactivity   *int           `json:"proactivity,omitempty" yaml:"proactivity,omitempty" max:"100"`
@@ -76,12 +84,26 @@ type Agent struct {
 	Communication *Communication `json:"communication,omitempty" yaml:"communication,omitempty"`
 	Creation      *Creation      `json:"creation,omitempty" yaml:"creation,omitempty"`
 	Budget        *Budget        `json:"budget,omitempty" yaml:"budget,omitempty"`
+	// SpendsFor names an agent whose budget this one uses. An agent with a new
+	// role spends for the agent that added it.
+	SpendsFor string `json:"spends_for,omitempty" yaml:"spends_for,omitempty"`
+	// Result is the JSON Schema of the data that finished work of this agent
+	// must carry. The Server refuses other data and tells the agent why.
+	Result map[string]any `json:"result,omitempty" yaml:"result,omitempty"`
 }
 type Reasoning struct {
 	Effort string `json:"effort" yaml:"effort" enum:"auto,none,minimal,low,medium,high,xhigh,max,ultra,persistent"`
 }
 type Group struct {
 	Agents []string `json:"agents" yaml:"agents"`
+	// Member is what the agents of the group have in common, if they are alike.
+	Member *Agent `json:"member,omitempty" yaml:"member,omitempty"`
+}
+
+// Person is somebody other than the owner who works with the agents.
+type Person struct {
+	Name        string `json:"name,omitempty" yaml:"name,omitempty"`
+	Description string `json:"description,omitempty" yaml:"description,omitempty"`
 }
 type Interface struct {
 	Type  string `json:"type" yaml:"type" enum:"conversation,event,api"`
@@ -90,10 +112,25 @@ type Interface struct {
 
 // Capability names an app or connection. Attaching it grants the whole tool
 // surface. Narrow access with permissions, which the target app enforces.
-type Capability struct{}
+type Capability struct {
+	Events map[string]EventDefinition `json:"events,omitempty" yaml:"events,omitempty"`
+}
+
+// EventDefinition uses the same bounded JSON Schema subset as work results.
+type EventDefinition struct {
+	Payload map[string]any `json:"payload,omitempty" yaml:"payload,omitempty"`
+}
 type Bindings struct {
 	Models       map[string]Model   `json:"models,omitempty" yaml:"models,omitempty"`
 	Capabilities map[string]Binding `json:"capabilities,omitempty" yaml:"capabilities,omitempty"`
+	// People says which member of the project somebody is. The owner stands in
+	// for everybody without one.
+	People map[string]Member `json:"people,omitempty" yaml:"people,omitempty"`
+}
+
+// Member names the account of a person in the project.
+type Member struct {
+	Email string `json:"email" yaml:"email"`
 }
 type Model struct {
 	Provider string `json:"provider" yaml:"provider"`
@@ -112,11 +149,18 @@ type Communication struct {
 }
 type Creation struct {
 	// Template grants never imply authority to propose original instructions.
-	Templates      []string `json:"templates,omitempty" yaml:"templates,omitempty"`
+	Templates []string `json:"templates,omitempty" yaml:"templates,omitempty"`
+	// Agents names groups with a count. The agent can add more of the same to
+	// them, and remove those that it added, without a question.
+	Agents         []string `json:"agents,omitempty" yaml:"agents,omitempty"`
 	AllowGenerated bool     `json:"allow_generated,omitempty" yaml:"allow_generated,omitempty"`
-	MaxChildren    int      `json:"max_children" yaml:"max_children"`
+	// AnyInstructions also lets it add an agent with a new role without a
+	// question. That one never gets more rights than the agent that adds it.
+	AnyInstructions bool `json:"any_instructions,omitempty" yaml:"any_instructions,omitempty"`
+	MaxChildren     int  `json:"max_children" yaml:"max_children"`
 }
 type Policies struct {
+	Parallel         *int   `json:"parallel,omitempty" yaml:"parallel,omitempty"`
 	Communication    string `json:"communication,omitempty" yaml:"communication,omitempty" enum:"deny,allow"`
 	MaxAgents        *int   `json:"max_agents,omitempty" yaml:"max_agents,omitempty"`
 	MaxCreationDepth *int   `json:"max_creation_depth,omitempty" yaml:"max_creation_depth,omitempty"`
@@ -124,13 +168,17 @@ type Policies struct {
 	Budget *Budget `json:"budget,omitempty" yaml:"budget,omitempty"`
 }
 
-func (s System) YAML() (string, error) { b, e := yaml.Marshal(s); return string(b), e }
+// YAML is the document as people write it.
+func (s System) YAML() (string, error) { b, e := yaml.Marshal(s.Fold()); return string(b), e }
 
 // Normalize YAML into JSON values first. Reject aliases, non-string keys,
 // ambiguous duplicates and coercion of strings into numbers or booleans.
 func Parse(data []byte) (System, error) {
 	var s System
 	if e := decodeDocument(data, &s); e != nil {
+		return s, e
+	}
+	if e := s.unfold(); e != nil {
 		return s, e
 	}
 	return s, s.references()
@@ -219,7 +267,7 @@ func shape(t reflect.Type, v any, path string, field reflect.StructField) error 
 			return bad
 		}
 		for k, x := range m {
-			if t.Elem().Kind() != reflect.Interface && !key.MatchString(k) {
+			if t.Elem().Kind() != reflect.Interface && t.Elem() != reflect.TypeOf(EventDefinition{}) && !key.MatchString(k) {
 				return fmt.Errorf("%s: invalid identifier %q", path, k)
 			}
 			if e := shape(t.Elem(), x, path+"."+k, field); e != nil {
@@ -316,6 +364,9 @@ func (s System) Resolve(id string) Agent {
 	if a.Reasoning == nil {
 		a.Reasoning = t.Reasoning
 	}
+	if a.Result == nil {
+		a.Result = t.Result
+	}
 	return a
 }
 func (s System) Validate() error {
@@ -357,13 +408,49 @@ func (s System) references() error {
 			return e
 		}
 	}
+	if e := s.members(); e != nil {
+		return e
+	}
+	// Whoever can get a message: agents, groups and, for some, people.
+	addresses := func(path string, people bool, ids ...string) error {
+		for _, id := range ids {
+			if _, ok := s.Groups[id]; ok || people && s.knowsPerson(id) {
+				continue
+			}
+			if e := targets(path, id); e != nil {
+				return e
+			}
+		}
+		return nil
+	}
+	if _, ok := s.People["owner"]; ok {
+		return fmt.Errorf("people: %s is always the owner of the project", Owner)
+	}
+	for _, taken := range []string{"user", "app", "schedule", "event", "system"} {
+		if _, ok := s.People[taken]; ok {
+			return fmt.Errorf("people: the name %s is taken", taken)
+		}
+	}
 	if s.Policies != nil {
+		if n := s.Policies.Parallel; n != nil && (*n < 1 || *n > 10000) {
+			return fmt.Errorf("policies.parallel must be between 1 and 10000")
+		}
 		if e := s.Policies.Budget.validate(); e != nil {
 			return fmt.Errorf("policies: %w", e)
 		}
 	}
+	for cap, v := range s.Capabilities {
+		for name, ev := range v.Events {
+			if len(name) > 200 || strings.TrimSpace(name) == "" || strings.ContainsAny(name, "\r\n") {
+				return fmt.Errorf("invalid event name in %s", cap)
+			}
+			if err := validateResult(ev.Payload); err != nil {
+				return fmt.Errorf("%s.events.%s.payload: %w", cap, name, err)
+			}
+		}
+	}
 	for k, x := range s.Triggers {
-		if e := targets("triggers."+k, x.Agent); e != nil {
+		if e := addresses("triggers."+k, false, x.Agent); e != nil {
 			return e
 		}
 		if e := s.validateTrigger(x); e != nil {
@@ -384,16 +471,30 @@ func (s System) references() error {
 				return fmt.Errorf("%s: service required only for connection", k)
 			}
 		}
+		for k := range s.Bindings.People {
+			if _, ok := s.People[k]; !ok {
+				return fmt.Errorf("bindings.people: unknown person %q", k)
+			}
+		}
+	}
+	common := map[string]Agent{}
+	for k, g := range s.Groups {
+		if g.Member != nil {
+			common["groups."+k] = *g.Member
+		}
 	}
 	for _, set := range []struct {
 		a        map[string]Agent
 		template bool
-	}{{s.Templates, true}, {s.Agents, false}} {
+	}{{s.Templates, true}, {s.Agents, false}, {common, false}} {
 		for k, a := range set.a {
 			if a.Template != "" {
 				if _, ok := s.Templates[a.Template]; set.template || !ok {
 					return fmt.Errorf("%s: invalid template", k)
 				}
+			}
+			if set.template && a.Count != nil {
+				return fmt.Errorf("%s: a template has no count", k)
 			}
 			if a.Instructions == "" && a.Template == "" {
 				return fmt.Errorf("%s: instructions or template required", k)
@@ -404,9 +505,20 @@ func (s System) references() error {
 			if e := a.Budget.validate(); e != nil {
 				return fmt.Errorf("%s: %w", k, e)
 			}
-			for name := range a.Permissions {
+			if a.SpendsFor != "" {
+				if _, ok := s.Agents[a.SpendsFor]; !ok || a.SpendsFor == k || a.Budget != nil {
+					return fmt.Errorf("%s: spends_for names another agent, and only one without a budget of its own", k)
+				}
+			}
+			if e := validateResult(a.Result); e != nil {
+				return fmt.Errorf("%s: %w", k, e)
+			}
+			for name, p := range a.Permissions {
 				if !slices.Contains(a.Capabilities, name) {
 					return fmt.Errorf("%s: permission requires attached capability %q", k, name)
+				}
+				if p.Approver != "" && !s.knowsPerson(p.Approver) {
+					return fmt.Errorf("%s: unknown approver %q", k, p.Approver)
 				}
 			}
 			for _, x := range a.Capabilities {
@@ -415,8 +527,8 @@ func (s System) references() error {
 				}
 			}
 			if c := a.Communication; c != nil {
-				for _, ids := range [][]string{c.Send, c.Request, c.Delegate} {
-					if e := targets(k, ids...); e != nil {
+				for i, ids := range [][]string{c.Send, c.Request, c.Delegate} {
+					if e := addresses(k, i < 2, ids...); e != nil {
 						return e
 					}
 				}
@@ -427,8 +539,13 @@ func (s System) references() error {
 						return fmt.Errorf("%s: unknown spawn template %q", k, id)
 					}
 				}
+				for _, id := range c.Agents {
+					if s.Groups[id].Member == nil {
+						return fmt.Errorf("%s: creation.agents names entries with a count, and %q is none", k, id)
+					}
+				}
 			}
 		}
 	}
-	return nil
+	return s.validateReviewers()
 }

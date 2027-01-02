@@ -15,11 +15,15 @@ type Budget struct {
 	Period  string  `json:"period" yaml:"period" enum:"day,month"`
 }
 type Usage struct {
-	CostUSD float64 `json:"cost_usd,omitempty" yaml:"cost_usd,omitempty"`
-	Tokens  int     `json:"tokens,omitempty" yaml:"tokens,omitempty"`
+	Unpriced bool    `json:"unpriced,omitempty" yaml:"unpriced,omitempty"`
+	CostUSD  float64 `json:"cost_usd,omitempty" yaml:"cost_usd,omitempty"`
+	Tokens   int     `json:"tokens,omitempty" yaml:"tokens,omitempty"`
 }
 
 func (b *Budget) validate() error {
+	if b != nil && (b.CostUSD < 0 || b.Tokens < 0) {
+		return errors.New("budget values cannot be negative")
+	}
 	if b != nil && b.CostUSD <= 0 && b.Tokens <= 0 {
 		return errors.New("a budget needs cost_usd or tokens")
 	}
@@ -34,6 +38,9 @@ func (b *Budget) Percent(u Usage, extra int) int {
 	}
 	share := 0.0
 	if b.CostUSD > 0 {
+		if u.Unpriced {
+			return 100
+		}
 		share = u.CostUSD / b.CostUSD
 	}
 	if b.Tokens > 0 {
@@ -72,17 +79,28 @@ func (b *Budget) String() string {
 	return strings.Join(parts, " or ") + " per " + b.Period
 }
 
-// Trigger only says when an agent gets a message. It never changes how often
-// the agent looks around by itself. An event trigger has a capability and
+// Trigger only says when an agent, or a group, gets a message. It never changes
+// how often the agent looks around by itself. An event trigger has a capability and
 // events, a time trigger has a schedule and a message.
 type Trigger struct {
+	// Due is an optional completion deadline for a titled one-time trigger.
+	Due   string `json:"due,omitempty" yaml:"due,omitempty"`
 	Agent string `json:"agent" yaml:"agent"`
 	// Schedule sends Message at fixed times. It needs no app.
 	Schedule *Schedule `json:"schedule,omitempty" yaml:"schedule,omitempty"`
-	Message  string    `json:"message,omitempty" yaml:"message,omitempty"`
-	// Title makes each message of a schedule a work item. A time is skipped
+	// Message is what the agent gets. The content of an event follows it.
+	Message string `json:"message,omitempty" yaml:"message,omitempty"`
+	// Title makes each message a work item. A time of a schedule is skipped
 	// while the work item of the time before is still open.
 	Title string `json:"title,omitempty" yaml:"title,omitempty"`
+	// Conversation names the field of the event that says what it belongs to,
+	// such as customer. The agent keeps a history of its own for each value.
+	Conversation     string `json:"conversation,omitempty" yaml:"conversation,omitempty"`
+	ConversationName string `json:"conversation_name,omitempty" yaml:"conversation_name,omitempty"`
+	// Urgent messages go ahead of all that wait.
+	Urgent bool `json:"urgent,omitempty" yaml:"urgent,omitempty"`
+	// Expires is how long the message is of use, such as 2h.
+	Expires string `json:"expires,omitempty" yaml:"expires,omitempty"`
 	// Capability is the app or connection that reports the event.
 	Capability  string   `json:"capability,omitempty" yaml:"capability,omitempty"`
 	Events      []string `json:"events,omitempty" yaml:"events,omitempty"`
@@ -92,18 +110,66 @@ type Trigger struct {
 	Paused bool           `json:"paused,omitempty" yaml:"paused,omitempty"`
 }
 
+// ConversationID separates identically numbered customers in different namespaces.
+func (t Trigger) ConversationID(payload map[string]any) (string, error) {
+	id, err := Conversation(t.Conversation, payload)
+	if err != nil || t.ConversationName == "" {
+		return id, err
+	}
+	name := t.ConversationName + strings.TrimPrefix(id, t.Conversation)
+	if !ValidConversation(name) {
+		return "", errors.New("invalid conversation name")
+	}
+	return name, nil
+}
+
 func (s System) validateTrigger(t Trigger) error {
+	if t.Due != "" {
+		if t.Schedule == nil || t.Schedule.Once == "" || strings.TrimSpace(t.Title) == "" {
+			return errors.New("a deadline requires a one-time task with a title")
+		}
+		due, err := Date(t.Due)
+		if err != nil {
+			return err
+		}
+		start, err := Date(t.Schedule.Once)
+		if err != nil || due <= start {
+			return errors.New("deadline must follow the scheduled start")
+		}
+	}
+	if t.Schedule != nil && t.Schedule.Once != "" {
+		if _, group := s.Groups[t.Agent]; group && strings.TrimSpace(t.Title) == "" {
+			return errors.New("one-time work for a group needs a title")
+		}
+		if t.Title != "" && strings.TrimSpace(t.Title) == "" {
+			return errors.New("provide a task title")
+		}
+	}
+	if t.Expires != "" {
+		if _, err := Duration(t.Expires); err != nil {
+			return err
+		}
+	}
+	if len(t.Message) > 8192 || len(t.Title) > 200 {
+		return errors.New("a message can have up to 8192 characters and a title up to 200")
+	}
+	if t.ConversationName != "" && (t.Conversation == "" || !ValidConversation(t.ConversationName+"=x")) {
+		return errors.New("conversation_name needs a conversation field and a valid namespace")
+	}
 	if t.Schedule != nil {
 		if t.Capability != "" || len(t.Events)+len(t.Match) > 0 {
 			return errors.New("use a schedule or events, not both")
 		}
-		if strings.TrimSpace(t.Message) == "" || len(t.Message) > 8192 || len(t.Title) > 200 {
-			return errors.New("a schedule needs a message of up to 8192 characters and a title of up to 200")
+		if strings.TrimSpace(t.Message) == "" {
+			return errors.New("a schedule needs a message")
+		}
+		if t.Conversation != "" {
+			return errors.New("only an event says which conversation it belongs to")
 		}
 		return t.Schedule.Validate()
 	}
-	if t.Message != "" || t.Title != "" {
-		return errors.New("a message and title belong to a schedule")
+	if t.Conversation != "" && !key.MatchString(t.Conversation) {
+		return errors.New("conversation names one field of the event")
 	}
 	if len(t.Events) == 0 || len(t.Events) > 64 {
 		return errors.New("list 1 to 64 events")

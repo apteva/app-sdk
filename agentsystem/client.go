@@ -16,6 +16,7 @@ import (
 type Client struct {
 	BaseURL string
 	HTTP    *http.Client
+	Token   string `json:"-" yaml:"-"`
 }
 type VersionInfo struct {
 	Revision  int    `json:"revision"`
@@ -60,7 +61,13 @@ func (c Client) call(ctx context.Context, p, op string, in, out any) error {
 	if p == "" || p == "." || p == ".." || strings.ContainsAny(p, "/\\") {
 		return fmt.Errorf("invalid project")
 	}
-	data, err := transport.Request(ctx, c.HTTP, c.BaseURL, "", "/"+url.PathEscape(p)+"/system"+op, in)
+	if c.Token != "" {
+		u, err := url.Parse(c.BaseURL)
+		if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"))) {
+			return fmt.Errorf("bearer credentials require HTTPS or loopback")
+		}
+	}
+	data, err := transport.Request(ctx, c.HTTP, c.BaseURL, c.Token, "/"+url.PathEscape(p)+"/system"+op, in)
 	if err != nil {
 		return err
 	}

@@ -35,13 +35,20 @@ type PackageConnection struct {
 	Service string `json:"service" yaml:"service"`
 }
 
-func (p Package) YAML() (string, error) { b, e := yaml.Marshal(p); return string(b), e }
+func (p Package) YAML() (string, error) {
+	p.System = p.System.Fold()
+	b, e := yaml.Marshal(p)
+	return string(b), e
+}
 
 // ParsePackage checks the document and the team inside it.
 func ParsePackage(data []byte) (Package, error) {
 	var p Package
 	if e := decodeDocument(data, &p); e != nil {
 		return p, e
+	}
+	if e := p.System.unfold(); e != nil {
+		return p, fmt.Errorf("system: %w", e)
 	}
 	if e := p.System.Validate(); e != nil {
 		return p, fmt.Errorf("system: %w", e)

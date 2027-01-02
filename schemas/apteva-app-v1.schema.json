@@ -645,6 +645,9 @@
         "exposure": {
           "type": "string"
         },
+        "human_approval": {
+          "type": "boolean"
+        },
         "load": {
           "type": "string"
         },
@@ -657,6 +660,9 @@
         },
         "name": {
           "type": "string"
+        },
+        "public_read": {
+          "type": "boolean"
         },
         "read_only": {
           "type": "boolean"
